@@ -197,7 +197,7 @@ class McpClient(
                 id = requestId.incrementAndGet(),
                 method = "initialize",
                 params = buildJsonObject {
-                    put("protocolVersion", "2024-11-05")
+                    put("protocolVersion", McpHttpTransport.PROTOCOL_VERSION)
                     putJsonObject("capabilities") {
                         putJsonObject("tools") {}
                         putJsonObject("resources") {}
@@ -221,7 +221,7 @@ class McpClient(
                 McpStartupEvent(
                     serverName = config.name,
                     stage = McpStartupStage.INITIALIZE_SENT,
-                    detail = "initialize 请求已发出（protocol 2024-11-05）"
+                    detail = "initialize 请求已发出（protocol ${McpHttpTransport.PROTOCOL_VERSION}）"
                 )
             )
 

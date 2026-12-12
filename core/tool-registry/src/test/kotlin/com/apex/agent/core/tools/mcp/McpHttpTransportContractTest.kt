@@ -157,6 +157,45 @@ class McpHttpTransportContractTest {
         assertEquals(1, result!!["id"]?.jsonPrimitive?.intOrNull)
     }
 
+    // ── 协议版本协商：回带服务器在 initialize 响应里确认的版本 ──────────
+
+    @Test
+    fun `initialize 响应的新版协议版本被后续请求回带`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setHeader("Mcp-Session-Id", "sess-1")
+                .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","serverInfo":{"name":"s","version":"1"}}}""")
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""")
+        )
+
+        assertNotNull(transport.send(id = 1, payload = rpcRequest(1, "initialize")))
+        assertNotNull(transport.send(id = 2, payload = rpcRequest(2, "tools/list")))
+
+        server.takeRequest() // initialize：尚无协商结果，回带宣告版本
+        val followUp = server.takeRequest()
+        assertEquals("2025-03-26", followUp.getHeader(McpHttpTransport.PROTOCOL_VERSION_HEADER))
+        assertEquals("sess-1", followUp.getHeader(McpHttpTransport.SESSION_ID_HEADER))
+    }
+
+    @Test
+    fun `握手前与未回应版本时回带宣告版本`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}""")
+        )
+
+        assertNotNull(transport.send(id = 1, payload = rpcRequest(1, "tools/list")))
+
+        val first = server.takeRequest()
+        assertEquals(McpHttpTransport.PROTOCOL_VERSION, first.getHeader(McpHttpTransport.PROTOCOL_VERSION_HEADER))
+    }
+
     private fun rpcRequest(id: Int, method: String): String =
         """{"jsonrpc":"2.0","id":$id,"method":"$method","params":{}}"""
 }

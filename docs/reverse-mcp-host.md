@@ -155,7 +155,7 @@ Claude Desktop 经 `mcp-remote` 连接器接入同一 URL。UI 的「如何连�
 - **工具暴露面（S-04 收窄）**：HIGH 风险工具（删除/卸载/force-stop 族）
   写死永禁；写/执行类工具（写文件/git 提交等非只读副作用）默认不暴露，
   需 `exposeWriteTools` 显式开启；只读工具不受影响；
-- initialize 响应固定 `2024-11-05` 协议版本（不协商降级）；
+- initialize 响应：客户端请求的版本在本主机支持集合内时原样回应，否则回 `2024-11-05`（2026-12 协商修正；本主机的实现仍以 `2024-11-05` streamable HTTP 子集为准）；
 - serverInfo.version 自 S-04 起由 app 层注入 `BuildConfig.VERSION_NAME`
   （旧常量漂移：1.4.4 vs versionName 1.5）。
 

@@ -33,7 +33,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 <img src="https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.3.21"/>
 <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"/>
 <a href="#tools"><img src="https://img.shields.io/badge/🧰_内置工具-251-00C2D1" alt="251 Tools"/></a>
-<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4065_个_JVM_用例-2EA44F" alt="Tests"/></a>
+<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4068_个_JVM_用例-2EA44F" alt="Tests"/></a>
 <a href="#architecture"><img src="https://img.shields.io/badge/📦_Gradle_模块-22-8A2BE2" alt="22 Modules"/></a>
 <a href="#license"><img src="https://img.shields.io/badge/🪶_license-UGRL_v1.0·受限使用-red" alt="License: UGRL v1.0 restricted"/></a>
 
@@ -105,7 +105,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 | 🧪 [CI debug 工件](https://github.com/Ultra-Guru/Aroxagent/actions/workflows/ci.yml) | `app-debug-apk`（debug 构建，保留 14 天） |
 | 💬 聊天版？ | 纯聊天模式在 [Theocracy](https://github.com/Ultra-Guru/Theocracy/releases) —— 两个项目下载入口不要混淆 |
 
-> 版本口径：源码基线 `1.5`（versionCode 179），发布线已滚动至 **{{LATEST_RELEASE}}**；
+> 版本口径：源码基线 `1.5`（versionCode 179），发布线已滚动至 **v1.5.119**；
 > 以发布仓库 Releases 实际列表为准。`{{LATEST_RELEASE}}` 槽位由发版流水线渲染并受
 > [spec-canon 门禁](docs/spec-canon.md)约束（真源 `.changelog/released/` max），不要再手写版本号。
 
@@ -593,7 +593,7 @@ cd Aroxagent
 <a id="testing"></a>
 ## 🧪 测试与质量保障
 
-**core 模块 4065 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
+**core 模块 4068 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
 三道静态门禁（CI / Quality Gate / Guard Rails）：
 
 | 模块 | 测试文件 | 亮点 |
