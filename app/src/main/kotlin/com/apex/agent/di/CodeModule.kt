@@ -330,6 +330,6 @@ object CodeModule {
         deepDiveDelegate.contextPolicyPresetProvider = {
             settingsRepository.agentSettings.value.contextPolicyPreset.takeIf { it != 0 }
         }
-        deepDive
+        return deepDive
     }
 }
