@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
@@ -86,8 +85,8 @@ class ClusterViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val slotAgent: ApexClusterSlotAgent,
     private val settings: ClusterSettingsStore,
-    registry: ToolRegistry,
-    mainExecutor: ToolExecutor,
+    private val registry: ToolRegistry,
+    private val mainExecutor: ToolExecutor,
 ) : ViewModel() {
 
     private var runtime: ClusterRuntime? = null
@@ -209,7 +208,7 @@ class ClusterViewModel @Inject constructor(
     /** 事件分流：STREAM → 主流；TICKER → 槽位卡 + ticker 行；其余 → 详情 */
     private suspend fun collectRuntime(rt: ClusterRuntime) {
         var waited = 0
-        while (rt.journal == null && waited < SESSION_WAIT_POLLS && isActive) {
+        while (rt.journal == null && waited < SESSION_WAIT_POLLS) {
             delay(SESSION_WAIT_MS)
             waited += 1
         }

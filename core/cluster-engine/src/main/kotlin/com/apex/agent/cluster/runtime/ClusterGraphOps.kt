@@ -159,7 +159,10 @@ internal object ClusterGraphOps {
 
     private suspend fun synthesize(s: ClusterTaskSession, args: com.apex.agent.core.tools.ToolArguments): ToolResult {
         val format = args.stringWithDefault("format", "markdown")
-        val verified = s.subTasks.values.filter { it.state == SubTaskRunState.COMPLETED }
+        // 「已验证」= 证据包里有执行回执级证据（认知引擎的证据门已另行把关）
+        val verified = s.subTasks.values.filter { sub ->
+            s.bundles[sub.id]?.items?.any { !it.selfReported } == true
+        }
         if (verified.isEmpty()) return ToolResult.fail(ToolErrorCode.INVALID_ARGUMENT, "没有已验证的子任务，不能综合。")
         val facts = s.blackboardLines()
         val lines = ArrayList<String>()

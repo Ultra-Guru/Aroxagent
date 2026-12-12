@@ -154,7 +154,9 @@ class ClusterRuntime(
 
     /** 一次性入口：建会话、跑八相循环、收尾。同一个 ClusterRuntime 实例只跑一个任务。 */
     suspend fun run(task: ClusterTask, trace: CognitionTraceSink): CognitionResult {
-        val s = ClusterTaskSession(task.id, task, options.clock)
+        // 槽位池播种：任务没带槽位表时给默认编制（容量按设备档与热状态钳制，见 cognition）
+        val seeded = if (task.slots.isEmpty()) task.copy(slots = defaultSlots(task.id)) else task
+        val s = ClusterTaskSession(seeded.id, seeded, options.clock)
         current = s
         s.wallet.setLimit(LEAD_SLOT, task.budget.taskTokens)
         audit.reset()
@@ -264,6 +266,19 @@ class ClusterRuntime(
         emit(EventKind.CONFIRM_REQUIRED, StreamVisibility.STREAM, LEAD_SLOT, request.question)
         val outcome = options.escalation(request)
         if (s != null) {
+            // 引擎会把答复并成验收条件；会话侧同步镜像（ClusterCreateTask / 快照读同一份）
+            if (outcome.status == CognitionEscalationStatus.ANSWERED && outcome.answer.isNotBlank()) {
+                val base = s.goalContract ?: task.goal
+                if (base.acceptance.none { it.text == outcome.answer }) {
+                    s.goalContract = base.copy(
+                        acceptance = base.acceptance +
+                            com.apex.agent.cluster.model.AcceptanceCriterion(
+                                text = outcome.answer,
+                                evidenceKind = com.apex.agent.cluster.model.ClusterEvidenceKind.TEST,
+                            ),
+                    )
+                }
+            }
             auditNote(s, "escalation:${outcome.status}", decision = request.question.take(120))
         }
         return outcome
@@ -412,6 +427,26 @@ class ClusterRuntime(
         expiresAt = options.clock() + options.leaseMs,
         nonce = "lead:${s.taskId}",
     )
+
+    /** 默认槽位编制：执行双槽 + 验证 + 文档，其余补执行位；上限取自 options.maxSlots */
+    private fun defaultSlots(taskId: String): List<com.apex.agent.cluster.model.AgentSlot> {
+        val roster = listOf("android-expert", "android-expert", "verifier", "doc-writer")
+        val count = options.maxSlots.coerceIn(1, 8)
+        return (0 until count).map { index ->
+            val roleId = roster.getOrNull(index) ?: "android-expert"
+            val card = com.apex.agent.cluster.model.ClusterRoleCatalog.find(roleId)
+            com.apex.agent.cluster.model.AgentSlot(
+                id = "slot-${index + 1}",
+                taskId = taskId,
+                roleId = roleId,
+                displayName = card?.name ?: roleId,
+                profileId = "",
+                cognitionPolicyId = card?.policyId ?: "lead",
+                grantId = "",
+                walletId = "",
+            )
+        }
+    }
 
     private fun leadObjective(s: ClusterTaskSession, phase: CognitionPhase): String = when (phase) {
         CognitionPhase.INTAKE -> "补全目标契约：目标=${s.task.goal.objective}；缺验收标准时用 ClusterCreateTask 带上可判定的验收。"
