@@ -84,7 +84,9 @@ class ClusterToolSpecTest {
         val executeLead = ids(CognitionPhase.EXECUTE, ClusterToolRoles.LEAD)
         assertTrue(executeLead.contains(ClusterToolIds.REPLAN))
         assertTrue(executeLead.contains(ClusterToolIds.RUN_LOCAL_GATE))
-        assertTrue(executeLead.none { it == ClusterToolIds.CREATE_TASK || it == ClusterToolIds.ASSIGN_SLOT })
+        // 导航入口不受相位限制：建任务在 EXECUTE 仍可见，派单只属于 DELEGATE
+        assertTrue(executeLead.contains(ClusterToolIds.CREATE_TASK))
+        assertTrue(executeLead.none { it == ClusterToolIds.ASSIGN_SLOT })
 
         val verifyVerifier = ids(CognitionPhase.VERIFY, ClusterToolRoles.VERIFIER)
         assertTrue(verifyVerifier.contains(ClusterToolIds.VERIFY_ARTIFACT))
