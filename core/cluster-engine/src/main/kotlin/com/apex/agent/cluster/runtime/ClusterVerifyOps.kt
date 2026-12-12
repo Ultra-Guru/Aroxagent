@@ -7,6 +7,7 @@ import com.apex.agent.cluster.model.ClusterEvidenceKind
 import com.apex.agent.cluster.model.ClusterToolIds
 import com.apex.agent.cluster.model.ExclusionProof
 import com.apex.agent.cluster.model.SubTaskRunState
+import com.apex.agent.cluster.tools.ClusterToolCall
 import com.apex.agent.core.tools.ToolErrorCode
 import com.apex.agent.core.tools.ToolResult
 import kotlinx.serialization.json.JsonObject

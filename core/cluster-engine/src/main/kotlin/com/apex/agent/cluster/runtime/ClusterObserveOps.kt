@@ -3,6 +3,7 @@ package com.apex.agent.cluster.runtime
 import com.apex.agent.cluster.engine.ClusterReplayLevel
 import com.apex.agent.cluster.model.ClusterToolIds
 import com.apex.agent.cluster.model.PinnedTab
+import com.apex.agent.cluster.tools.ClusterToolCall
 import com.apex.agent.core.tools.ToolErrorCode
 import com.apex.agent.core.tools.ToolResult
 

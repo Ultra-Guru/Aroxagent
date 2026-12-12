@@ -17,8 +17,10 @@ import com.apex.agent.cluster.cognition.CognitionEscalationRequest
 import com.apex.agent.cluster.cognition.CognitionEscalationStatus
 import com.apex.agent.cluster.cognition.CognitionPolicies
 import com.apex.agent.cluster.cognition.StrategyInput
+import com.apex.agent.cluster.tools.ClusterToolCall
 import com.apex.agent.core.tools.ToolErrorCode
 import com.apex.agent.core.tools.ToolResult
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -182,7 +184,7 @@ internal object ClusterGraphOps {
         return ToolResult.ok(checkpoint.id)
     }
 
-    private fun writeCheckpoint(s: ClusterTaskSession, reason: String): com.apex.agent.cluster.model.ClusterCheckpoint {
+    private suspend fun writeCheckpoint(s: ClusterTaskSession, reason: String): com.apex.agent.cluster.model.ClusterCheckpoint {
         s.checkpointSeq += 1
         val checkpoint = com.apex.agent.cluster.model.ClusterCheckpoint(
             id = "cp:${s.taskId}:${s.checkpointSeq}",

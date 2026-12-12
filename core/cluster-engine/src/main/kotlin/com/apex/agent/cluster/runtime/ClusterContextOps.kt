@@ -6,6 +6,7 @@ import com.apex.agent.cluster.model.ClusterArtifact
 import com.apex.agent.cluster.model.ClusterEvidenceKind
 import com.apex.agent.cluster.model.ClusterToolIds
 import com.apex.agent.cluster.model.ContractBlock
+import com.apex.agent.cluster.tools.ClusterToolCall
 import com.apex.agent.core.tools.ToolErrorCode
 import com.apex.agent.core.tools.ToolResult
 import kotlinx.serialization.json.JsonArray

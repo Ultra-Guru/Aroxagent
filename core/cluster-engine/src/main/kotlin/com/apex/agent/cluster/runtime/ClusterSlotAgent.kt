@@ -25,6 +25,8 @@ data class ClusterSlotRequest(
     val budgetTokens: Long = 0L,
     val idempotencyKey: String = "",
     val journal: ClusterStreamJournal? = null,
+    val runId: String = "",
+    val correlationId: String = "",
 )
 
 /**

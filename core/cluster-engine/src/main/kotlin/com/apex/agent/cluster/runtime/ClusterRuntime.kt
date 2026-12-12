@@ -64,6 +64,21 @@ class ClusterRuntimeOptions(
     val auditSink: AuditSink? = null,
 )
 
+/** 页面快照（[ClusterRuntime.uiSnapshot] 的返回类型；事件驱动刷新） */
+data class ClusterUiSnapshot(
+    val taskId: String,
+    val phase: CognitionPhase,
+    val state: ClusterRunState,
+    val pinnedTabs: List<String>,
+    val tickerMode: String,
+    val tickerSpeed: Int,
+    val slotRoles: List<String>,
+    val finalAnswer: String,
+    val budgetTokens: Long,
+    val usedTokens: Long,
+    val running: Boolean,
+)
+
 /**
  * Agent 集群运行时：把认知循环（想）与槽位回合（做）缝在一起。
  *
@@ -75,7 +90,7 @@ class ClusterRuntimeOptions(
  */
 class ClusterRuntime(
     private val agent: ClusterSlotAgent,
-    private val options: ClusterRuntimeOptions,
+    internal val options: ClusterRuntimeOptions,
 ) : CognitionPhaseHost {
 
     private val engine = ClusterCognitionEngine()
@@ -92,6 +107,51 @@ class ClusterRuntime(
     internal val session: ClusterTaskSession?
         get() = current
 
+    /** 页面直读的事件流（主流 / ticker / 详情都从这里来） */
+    val journal: com.apex.agent.cluster.engine.ClusterStreamJournal?
+        get() = current?.journal
+
+    /** 用户与 UI 内部动作直通口（不经模型工具面；对应 audience = USER / UI_INTERNAL 的工具） */
+    suspend fun uiCommand(toolId: String, arguments: String): ToolResult {
+        val s = current
+            ?: return ToolResult.fail(ToolErrorCode.NOT_FOUND, "集群尚未启动，没有可用的用户命令。")
+        val call = ClusterToolCall(toolId, arguments)
+        return when (toolId) {
+            com.apex.agent.cluster.model.ClusterToolIds.PIN_TAB,
+            com.apex.agent.cluster.model.ClusterToolIds.UNPIN_TAB,
+            com.apex.agent.cluster.model.ClusterToolIds.SET_TICKER,
+            com.apex.agent.cluster.model.ClusterToolIds.QUERY_AUDIT,
+            com.apex.agent.cluster.model.ClusterToolIds.EXPORT_TRACE,
+            -> ClusterObserveOps.handle(s, call, "ui", this)
+
+            com.apex.agent.cluster.model.ClusterToolIds.TERMINATE ->
+                ClusterGraphOps.handle(s, call, "ui", ClusterToolRoles.USER, this)
+
+            com.apex.agent.cluster.model.ClusterToolIds.EXPORT_EVIDENCE_PACK ->
+                ClusterContextOps.handle(s, call, "ui", this)
+
+            else -> ToolResult.fail(ToolErrorCode.PERMISSION_DENIED, "$toolId 不是用户 / UI 内部命令。")
+        }
+    }
+
+    /** 页面快照：相位 / 状态 / 置顶 / ticker / 槽位 / 结论（事件驱动刷新） */
+    suspend fun uiSnapshot(): ClusterUiSnapshot? {
+        val s = current ?: return null
+        return ClusterUiSnapshot(
+            taskId = s.taskId,
+            phase = s.phase,
+            state = s.state,
+            pinnedTabs = s.pinnedTabs.keys.toList(),
+            tickerMode = s.tickerMode,
+            tickerSpeed = s.tickerSpeed,
+            slotRoles = s.subTasks.values.map { it.assignee }.distinct(),
+            finalAnswer = s.finalAnswer,
+            budgetTokens = s.task.budget.taskTokens,
+            usedTokens = s.task.budget.usedTokens,
+            running = !s.state.isTerminal && !s.abortRequested,
+        )
+    }
+
     /** 一次性入口：建会话、跑八相循环、收尾。同一个 ClusterRuntime 实例只跑一个任务。 */
     suspend fun run(task: ClusterTask, trace: CognitionTraceSink): CognitionResult {
         val s = ClusterTaskSession(task.id, task, options.clock)
@@ -106,27 +166,25 @@ class ClusterRuntime(
             return failed("审计落点不可用（audit_write_failed），按 BLOCKED_AUDIT 拒绝启动。")
         }
         emit(EventKind.RUN_STARTED, StreamVisibility.TICKER, LEAD_SLOT, task.goal.objective)
-        try {
-            val result = engine.run(
-                s.task,
-                this,
-                ForwardingTraceSink(s, trace),
-                CognitionRunOptions(
-                    clock = options.clock,
-                    leaseMs = options.leaseMs,
-                    maxConcurrency = options.maxConcurrency,
-                ),
-            )
-            s.transitionTo(result.state)
-            s.finalAnswer = result.finalAnswer
-            emit(
-                if (result.state == ClusterRunState.COMPLETED) EventKind.FINAL_ANSWER else EventKind.RUN_FINISHED,
-                StreamVisibility.STREAM,
-                null,
-                result.finalAnswer,
-            )
-            return result
-        }
+        val result = engine.run(
+            s.task,
+            this,
+            ForwardingTraceSink(s, trace),
+            CognitionRunOptions(
+                clock = options.clock,
+                leaseMs = options.leaseMs,
+                maxConcurrency = options.maxConcurrency,
+            ),
+        )
+        s.transitionTo(result.state)
+        s.finalAnswer = result.finalAnswer
+        emit(
+            if (result.state == ClusterRunState.COMPLETED) EventKind.FINAL_ANSWER else EventKind.RUN_FINISHED,
+            StreamVisibility.STREAM,
+            null,
+            result.finalAnswer,
+        )
+        return result
     }
 
     // ---- CognitionPhaseHost：想与做的边界 ----
@@ -152,6 +210,8 @@ class ClusterRuntime(
             budgetTokens = (s.task.budget.taskTokens - s.task.budget.usedTokens).coerceAtLeast(0L),
             idempotencyKey = "plan:${s.taskId}:${phase.name}:${s.planSeq.incrementAndGet()}",
             journal = s.journal,
+            runId = s.runId,
+            correlationId = s.traceId,
         )
         val report = runGuarded { agent.runTurn(request) }
             ?: return CognitionPhaseOutcome(ok = false, message = "lead_turn_failed")
@@ -242,6 +302,8 @@ class ClusterRuntime(
             budgetTokens = decision.walletTokens,
             idempotencyKey = decision.idempotencyKey,
             journal = s.journal,
+            runId = s.runId,
+            correlationId = s.traceId,
         )
         val report = runGuarded { agent.runTurn(request) }
         val outcome = when {
@@ -308,13 +370,13 @@ class ClusterRuntime(
         if (audited is AuditOutcome.Blocked) {
             return ToolResult.fail(ToolErrorCode.EXECUTION_FAILED, "审计写入失败，本次调用被阻断（BLOCKED_AUDIT）。")
         }
-        emit(EventKind.TOOL_STARTED, StreamVisibility.TICKER, slotId, call.toolId, call.toolId)
+        emit(EventKind.TOOL_STARTED, StreamVisibility.DETAIL, slotId, call.toolId, call.toolId)
         val result = try {
             when (spec.family) {
                 ClusterToolFamily.TASK_GRAPH, ClusterToolFamily.COGNITION ->
                     ClusterGraphOps.handle(s, call, slotId, roleId, this)
                 ClusterToolFamily.CONTEXT -> ClusterContextOps.handle(s, call, slotId, this)
-                ClusterToolFamily.COMMS -> ClusterCommsOps.handle(s, call, slotId, this)
+                ClusterToolFamily.COMMS -> ClusterContextOps.handle(s, call, slotId, this)
                 ClusterToolFamily.VERIFY -> ClusterVerifyOps.handle(s, call, slotId, this)
                 ClusterToolFamily.WORKSPACE -> ClusterWorkspaceOps.handle(s, call, slotId, this)
                 ClusterToolFamily.OBSERVE -> ClusterObserveOps.handle(s, call, slotId, this)
@@ -324,7 +386,7 @@ class ClusterRuntime(
         } catch (e: Exception) {
             ToolResult.execution("${call.toolId} 执行失败：${e.message}")
         }
-        emit(EventKind.TOOL_FINISHED, StreamVisibility.TICKER, slotId, call.toolId + " " + (if (result.isSuccess) "ok" else "failed"), call.toolId)
+        emit(EventKind.TOOL_FINISHED, StreamVisibility.DETAIL, slotId, call.toolId + " " + (if (result.isSuccess) "ok" else "failed"), call.toolId)
         return result
     }
 

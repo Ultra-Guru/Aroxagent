@@ -72,6 +72,7 @@
     <string name="settings_nav_workspace_rules">规则</string>
     <string name="settings_nav_workspace_hooks">钩子</string>
     <string name="settings_nav_workspace_goal">目标模式</string>
+    <string name="settings_nav_cluster">Agent 集群</string>
     <string name="settings_nav_workspace_github">GitHub</string>
     <string name="settings_nav_workspace_memory">记忆</string>
     <string name="settings_nav_interface_appearance">外观</string>
