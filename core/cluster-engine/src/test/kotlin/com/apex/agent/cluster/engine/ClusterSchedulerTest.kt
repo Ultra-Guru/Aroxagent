@@ -33,7 +33,7 @@ class ClusterSchedulerTest {
     }
 
     @Test
-    fun `反向：并发上限被钳到 1..8，不信任调用方`() {
+    fun `反向：并发上限被钳到 1  8，不信任调用方`() {
         val lowest = ClusterScheduler.plan(disjoint, maxConcurrency = 0)
         assertEquals(1, lowest.capacity)
         assertEquals(listOf("s0"), lowest.parallel)

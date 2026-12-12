@@ -65,11 +65,11 @@ class ClusterSlashNoLogicCommandTest {
         assertFalse("不得出现档位命令字面量", text.contains("/logic"))
         assertFalse(
             "不得 import Coding 的斜杠命令表",
-            Regex("^import com\\.apex\\.agent\\.slash\\b", RegexOption.MULTIPLE).containsMatchIn(text),
+            Regex("^import com\\.apex\\.agent\\.slash\\b").containsMatchIn(text),
         )
         assertFalse(
             "不得 import 思考档位包",
-            Regex("^import com\\.apex\\.agent\\.thinking\\b", RegexOption.MULTIPLE).containsMatchIn(text),
+            Regex("^import com\\.apex\\.agent\\.thinking\\b").containsMatchIn(text),
         )
     }
 

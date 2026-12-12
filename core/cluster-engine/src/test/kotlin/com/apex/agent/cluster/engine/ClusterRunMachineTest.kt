@@ -137,7 +137,7 @@ class ClusterRunMachineTest {
     }
 
     @Test
-    fun `相位投影：执行 / 验证 / 综合各归其态，规划相位统一归 PLANNING`() {
+    fun `相位投影：执行   验证   综合各归其态，规划相位统一归 PLANNING`() {
         assertEquals(ClusterRunState.RUNNING, ClusterRunMachine.stateForPhase(CognitionPhase.EXECUTE))
         assertEquals(ClusterRunState.VERIFYING, ClusterRunMachine.stateForPhase(CognitionPhase.VERIFY))
         assertEquals(ClusterRunState.SYNTHESIZING, ClusterRunMachine.stateForPhase(CognitionPhase.ARBITRATE))
