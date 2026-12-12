@@ -3,6 +3,7 @@ package com.apex.agent.cluster.runtime
 import com.apex.agent.cluster.cognition.ClusterCognitionEngine
 import com.apex.agent.cluster.cognition.CognitionEscalationOutcome
 import com.apex.agent.cluster.cognition.CognitionEscalationRequest
+import com.apex.agent.cluster.cognition.CognitionEscalationStatus
 import com.apex.agent.cluster.cognition.CognitionPhaseHost
 import com.apex.agent.cluster.cognition.CognitionSnapshot
 import com.apex.agent.cluster.cognition.CognitionSubTaskOutcome
