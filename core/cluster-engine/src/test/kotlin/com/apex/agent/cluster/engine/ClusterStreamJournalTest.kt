@@ -1,6 +1,6 @@
 package com.apex.agent.cluster.engine
 
-import com.apex.agent.cluster.model.ClusterStreamEvent
+import com.apex.agent.cluster.stream.ClusterStreamEvent
 import com.apex.agent.cluster.model.ClusterUsage
 import com.apex.agent.cluster.model.CognitionPhase
 import com.apex.agent.cluster.model.EventKind

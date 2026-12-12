@@ -1,6 +1,6 @@
 package com.apex.agent.cluster.engine
 
-import com.apex.agent.cluster.model.ClusterStreamEvent
+import com.apex.agent.cluster.stream.ClusterStreamEvent
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
