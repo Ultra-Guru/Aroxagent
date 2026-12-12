@@ -57,7 +57,7 @@ class ClusterTickerTextMapperTest {
         assertEquals("提交产物 design.md v2 · abcdef01", text(ClusterToolIds.SUBMIT_ARTIFACT, "path" to "/tmp/out/design.md", "version" to "2", "sha256" to "abcdef0123456789"))
         assertEquals("取产物 a1@latest", text(ClusterToolIds.GET_ARTIFACT, "artifactId" to "a1"))
         assertEquals("发消息给 验证师 · REVIEW_REQUEST", text(ClusterToolIds.SEND_MESSAGE, "toSlot" to "verifier", "kind" to "REVIEW_REQUEST"))
-        assertEquals("等待你的输入 · ${TickerTail.head("要不要继续拆分", 10)}", text(ClusterToolIds.ASK_USER, "question" to "鉴权失败时应该回退到哪个版本"))
+        assertEquals("等待你的输入 · ${TickerTail.head("鉴权失败时应该回退到哪个版本", 10)}", text(ClusterToolIds.ASK_USER, "question" to "鉴权失败时应该回退到哪个版本"))
         assertEquals("仲裁投票 · 3 票 · 异 profile 校验", text(ClusterToolIds.VOTE, "voters.count" to "3"))
         assertEquals("进入相位 验证 · 理由 依赖成环", text(ClusterToolIds.SET_PHASE, "phase" to "VERIFY", "reason" to "依赖成环"))
         assertEquals("运行 ./gradlew jvmTest · 门禁中", text(ClusterToolIds.RUN_LOCAL_GATE))
