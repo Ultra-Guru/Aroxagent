@@ -11,7 +11,7 @@ package com.apex.agent.core.engine
  * - [GOAL]：目标驱动持续验收（goal 包）
  *
  * 存量配置兼容：持久化的 mode 字符串经 `AgentMode.valueOf` 解析处均有
- * runCatching 回退（CodeViewModel 启动消毒到 BUILD、LoomKitAdapter
+ * runCatching 回退（CodeViewModel 启动消毒到 BUILD；历史 kit 适配器同口径
  * getOrDefault(BUILD)），删除的档位名解析失败自动落到 BUILD，无迁移需求。
  */
 enum class AgentMode(val displayName: String, val description: String) {
@@ -237,7 +237,7 @@ data class AgentConfig(
     // 既有消费方），EnginePrompts 不注入 Autonomy 段，行为零变化；
     // BUILD / GOAL 由 CodeViewModel 从 AgentSettings（codeAutonomyLevel /
     // codeGoalAutonomyLevel）按当前模式拍平注入，四线同步入口见
-    // DualLogicCodeEngine.updateAutonomy。
+    // ApexAgentEngine.patchConfig（历史 kit 路由层同口径）。
 
     /** 自主级别（交互式 / 半自主 / 完全自主），null = 不注入指令。 */
     val autonomyLevel: AutonomyLevel? = null,

@@ -35,52 +35,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read apex-kit-standard pin
-        id: akitpin
-        # 标准任务循环库（com.apex.standardkit:standard-loop）——core:code-engine
-        # 的镜像编译需要库源码上 classpath（与 Gradle composite build 等价的
-        # kotlinc 裸编译路径）。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/standard-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-standard (standard-loop compile deps, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-standard
-          ref: ${{ steps.akitpin.outputs.sha }}
-          path: apex-kit-standard
-
-      - name: Read apex-kit-loom pin
-        id: lkitpin
-        # 织造循环库（com.apex.loomkit:loom-weave）——core:code-engine 的
-        # 镜像编译需要库源码上 classpath。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/loom-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-loom (loom-weave compile deps, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-loom
-          ref: ${{ steps.lkitpin.outputs.sha }}
-          path: apex-kit-loom
-
-      - name: Read apex-kit-courier pin
-        id: ckitpin
-        # 信使调度库（com.apex.courierkit:courier-dispatch）——core:code-engine 的
-        # 镜像编译需要库源码上 classpath。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/courier-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-courier (courier-dispatch compile deps, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-courier
-          ref: ${{ steps.ckitpin.outputs.sha }}
-          path: apex-kit-courier
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -219,60 +173,13 @@ jobs:
             $(find core/code-tools/src/main/kotlin -name "*.kt") \
             -jvm-target 17
 
-      - name: Compile apex-kit-standard standard-loop (标准任务循环库)
-        run: |
-          # 库源码镜像编译（等价 composite build 的 kotlinc 路径）：纯 Kotlin JVM，
-          # 依赖仅 coroutines —— /tmp/apex-libs 已备齐。产物供 core:code-engine
-          # 的 StandardKitAdapter / StandardTextKernel 消费。
-          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
-          kotlinc -cp "$CLASSPATH" -d /tmp/build/standard-loop \
-            $(find apex-kit-standard/standard-loop/src/main/kotlin -name "*.kt") \
-            -jvm-target 17
-
-      - name: Compile apex-kit-loom loom-weave (织造循环库)
-        run: |
-          # 库源码镜像编译（等价 composite build 的 kotlinc 路径）：纯 Kotlin JVM，
-          # 依赖 coroutines + serialization —— /tmp/apex-libs 已备齐。产物供
-          # core:code-engine 的 LoomKitAdapter 消费。
-          SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
-          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
-          kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/loom-weave \
-            $(find apex-kit-loom/loom-weave/src/main/kotlin -name "*.kt") \
-            -jvm-target 17
-
-      - name: Compile apex-kit-courier courier-dispatch (信使调度库)
-        run: |
-          # 库源码镜像编译（等价 composite build 的 kotlinc 路径）：纯 Kotlin JVM，
-          # 依赖 coroutines + serialization —— /tmp/apex-libs 已备齐。产物供
-          # core:code-engine 的 CourierKitAdapter 消费。
-          SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
-          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
-          kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/courier-dispatch \
-            $(find apex-kit-courier/courier-dispatch/src/main/kotlin -name "*.kt") \
-            -jvm-target 17
-
       - name: Compile core:code-engine (Coding 模式引擎)
         run: |
           SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
-          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')/tmp/build/standard-loop:/tmp/build/loom-weave:/tmp/build/courier-dispatch:/tmp/build/agent-engine:/tmp/build/tool-registry:/tmp/build/llm-adapter:/tmp/build/logging"
+          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')/tmp/build/agent-engine:/tmp/build/tool-registry:/tmp/build/llm-adapter:/tmp/build/logging"
           kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/code-engine \
             $(find core/code-engine/src/main/kotlin -name "*.kt") \
             -jvm-target 17
-
-      - name: Kit request sanitizer regression tests
-        run: |
-          # 中止后继续的悬空 toolCall 400 自愈回归（KitRequestSanitizer）：
-          # kit 三线（标准/织造/信使）请求出站消毒的行为契约 —— 悬空合成 /
-          # 中部配对修复（中止后继续场景）/ 孤儿丢弃 / 幂等 / 协议形态校验。
-          # friend-paths 让测试编译可见 main 编译的 internal 声明（Gradle
-          # test 同款语义），junit/hamcrest 由前置步骤已下载进 /tmp/apex-libs。
-          set -euo pipefail
-          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')/tmp/build/code-engine:/tmp/build/standard-loop:/tmp/build/loom-weave:/tmp/build/courier-dispatch:/tmp/build/agent-engine:/tmp/build/tool-registry:/tmp/build/llm-adapter:/tmp/build/logging"
-          kotlinc -Xfriend-paths=/tmp/build/code-engine -cp "$CLASSPATH" -d /tmp/build/code-engine-tests \
-            core/code-engine/src/test/kotlin/com/apex/agent/core/code/KitRequestSanitizerTest.kt \
-            -jvm-target 17
-          java -cp "/tmp/build/code-engine:/tmp/build/code-engine-tests:$CLASSPATH" org.junit.runner.JUnitCore \
-            com.apex.agent.core.code.KitRequestSanitizerTest
 
       - name: Compile platform:code-workspace (编码工作区管理)
         run: |
@@ -410,53 +317,6 @@ jobs:
           if [ -n "$ACTUAL" ] && [ -n "$PIN" ] && [ "$ACTUAL" != "$PIN" ]; then
             echo "::warning::browser-kit 实际检出 $ACTUAL 与锁 $PIN 不一致（ref 解析异常？）"
           fi
-
-      - name: Read apex-kit-standard pin
-        id: akitpin
-        # 锁定文件 gradle/standard-kit.lock 由 sync-standard-kit 工作流自动维护：
-        # standard-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/standard-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-standard (standard-loop composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-standard
-          ref: ${{ steps.akitpin.outputs.sha }}
-          path: apex-kit-standard
-      - name: Read apex-kit-loom pin
-        id: lkitpin
-        # 锁定文件 gradle/loom-kit.lock 由 sync-loom-kit 工作流自动维护：
-        # loom-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/loom-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-loom (loom-weave composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-loom
-          ref: ${{ steps.lkitpin.outputs.sha }}
-          path: apex-kit-loom
-
-      - name: Read apex-kit-courier pin
-        id: ckitpin
-        # 锁定文件 gradle/courier-kit.lock 由 sync-courier-kit 工作流自动维护：
-        # courier-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/courier-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-courier (courier-dispatch composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-courier
-          ref: ${{ steps.ckitpin.outputs.sha }}
-          path: apex-kit-courier
 
       - name: Read apex-kit-memory pin
         id: mkitpin
@@ -642,10 +502,6 @@ jobs:
         #       System v2 宿主层（manifest 解析 / 目录存储 / 宏适配 / 统一
         #       注册表，纯 JVM）—— 此前该模块零测试进 CI，注册表/manifest
         #       回归只能靠下游用户路径暴露
-        #   :core:code-native:testDebugUnitTest —— JNI 符号绑定契约（v1.5.39
-        #       CodeNativeBridge 错名事故：编译期无感，运行期 UnsatisfiedLinkError
-        #       刷 E 级 logcat 静默回退纯 Kotlin）。此前该模块零测试进 CI ——
-        #       符号漂移只有真机 logcat 能暴露，现在源级契约单测就地翻红。
         run: |
           ./gradlew \
             :app:compileDebugKotlin \
@@ -666,7 +522,6 @@ jobs:
             :platform:privilege:testDebugUnitTest \
             :plugins:plugin-workflow:testDebugUnitTest \
             :plugin-sdk:plugin-host:testDebugUnitTest \
-            :core:code-native:testDebugUnitTest \
             --no-daemon \
             -Pkotlin.incremental=false \
             --stacktrace \
@@ -715,7 +570,7 @@ jobs:
                    :platform:memory-host:testDebugUnitTest \
                    :platform:privilege:testDebugUnitTest :plugins:plugin-workflow:testDebugUnitTest \
                    :plugin-sdk:plugin-host:testDebugUnitTest \
-                   :core:code-native:testDebugUnitTest; do
+                  ; do
             grep -q "^> Task $t" build.log || MISSING_TESTS="$MISSING_TESTS $t"
           done
           if [ -n "$MISSING_TESTS" ]; then
@@ -837,53 +692,6 @@ jobs:
           if [ -n "$ACTUAL" ] && [ -n "$PIN" ] && [ "$ACTUAL" != "$PIN" ]; then
             echo "::warning::browser-kit 实际检出 $ACTUAL 与锁 $PIN 不一致（ref 解析异常？）"
           fi
-
-      - name: Read apex-kit-standard pin
-        id: akitpin
-        # 锁定文件 gradle/standard-kit.lock 由 sync-standard-kit 工作流自动维护：
-        # standard-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/standard-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-standard (standard-loop composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-standard
-          ref: ${{ steps.akitpin.outputs.sha }}
-          path: apex-kit-standard
-      - name: Read apex-kit-loom pin
-        id: lkitpin
-        # 锁定文件 gradle/loom-kit.lock 由 sync-loom-kit 工作流自动维护：
-        # loom-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/loom-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-loom (loom-weave composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-loom
-          ref: ${{ steps.lkitpin.outputs.sha }}
-          path: apex-kit-loom
-
-      - name: Read apex-kit-courier pin
-        id: ckitpin
-        # 锁定文件 gradle/courier-kit.lock 由 sync-courier-kit 工作流自动维护：
-        # courier-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/courier-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-courier (courier-dispatch composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-courier
-          ref: ${{ steps.ckitpin.outputs.sha }}
-          path: apex-kit-courier
 
       - name: Read apex-kit-memory pin
         id: mkitpin

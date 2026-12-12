@@ -35,7 +35,7 @@ import kotlin.coroutines.coroutineContext
  * [recallChatMemory] 直调宿主侧 [FourFactorRecall]（0.45 importance +
  * 0.30 recency + 0.10 frequency + 0.15 keyword、14 天半衰期、访问冷却、
  * token 硬截断）替换库侧 ChatRecall 的三因子全局扫描 + 900 字符一刀切
- * —— 深潜线（EnginePrompts 注入位）与 kit 三线（MemoryAwareCodeEngine
+ * —— 经典深潜线与 Mcode 内核（同一 ApexAgentEngine
  * extras 通道）共用同一评分与预算口径。
  *
  * **3. 任务终局引擎兜底（记忆 P0-2 写回闭环）。**

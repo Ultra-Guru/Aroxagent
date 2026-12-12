@@ -1,49 +1,12 @@
 package com.apex.agent.di
 
 import android.content.Context
-import com.apex.agent.codenative.NativeTextKernel
 import com.apex.agent.core.code.CodeAgentEngine
 import com.apex.agent.core.code.CodeContextProvider
 import com.apex.agent.core.code.CodeConversationMemory
 import com.apex.agent.core.code.RulesProvider
-import com.apex.agent.core.code.StandardTextKernel
-import com.apex.agent.core.code.courier.CourierKitAdapter
-import com.apex.agent.core.code.loom.LoomKitAdapter
-import com.apex.courierkit.dispatch.CourierCommandProbe
-import com.apex.courierkit.dispatch.CourierModelInfo
-import com.apex.courierkit.dispatch.DispatchPermissionSnapshot
-import com.apex.courierkit.dispatch.CourierPermissionSnapshotSource
-import com.apex.courierkit.dispatch.CourierSkillCatalog
-import com.apex.courierkit.dispatch.CourierSkillDigest
-import com.apex.courierkit.dispatch.CourierSkillPayload
-import com.apex.courierkit.dispatch.DispatchPermissionRule
-import com.apex.courierkit.dispatch.DispatchRuleEffect
-import com.apex.loomkit.weave.LoomActivePackage
-import com.apex.loomkit.weave.loop.LoomModelInfo
-import com.apex.loomkit.weave.packager.LoomPackageCatalog
-import com.apex.loomkit.weave.packager.LoomPackageInfo
-import com.apex.loomkit.weave.permission.LoomAccessMode
-import com.apex.loomkit.weave.permission.LoomPermissionRule
-import com.apex.loomkit.weave.permission.LoomPermissionSnapshot
-import com.apex.loomkit.weave.permission.LoomPermissionSource
-import com.apex.loomkit.weave.permission.LoomRuleEffect
-import com.apex.agent.core.code.standard.DualLogicCodeEngine
-import com.apex.agent.core.code.standard.MemoryAwareCodeEngine
-import com.apex.agent.core.code.standard.StandardKitAdapter
-import com.apex.agent.core.tools.catalog.McpToolNaming
-import com.apex.agent.core.tools.mcp.McpManager
-import com.apex.standardkit.loop.KitMcpInstructionSource
-import com.apex.standardkit.loop.KitMcpServerInstructions
-import com.apex.standardkit.loop.KitModelInfo
-import com.apex.standardkit.loop.KitPermissionEffect
-import com.apex.standardkit.loop.KitPermissionMode
-import com.apex.standardkit.loop.KitPermissionRule
-import com.apex.standardkit.loop.KitPermissionSource
 import com.apex.agent.core.llm.ModelRole
 import com.apex.agent.core.llm.runtime.ModelRoleRouter
-import com.apex.agent.permission.PermissionEffect
-import com.apex.agent.permission.PermissionMode
-import com.apex.agent.permission.PermissionRule
 import com.apex.agent.core.codetools.CodeWorkspaceRoots
 import com.apex.agent.core.codetools.git.GitCommandRunner
 import com.apex.agent.core.codetools.tools.CodeTodoTool
@@ -147,17 +110,16 @@ object CodeModule {
     }
 
     /**
-     * Coding 历史对话归档仓库（v1.4.10）：新会话先归档（UI 快照 + 双线引擎记忆
+     * Coding 历史对话归档仓库（v1.4.10）：新会话先归档（UI 快照 + 引擎记忆
      * 原文件），历史面板可恢复/删除。目录约定：code_history 与引擎记忆目录
-     * code_memory / code_memory_standard 同层隔离。
+     * code_memory 同层隔离。
      */
     @Provides
     @Singleton
     fun provideCodeHistoryStore(@ApplicationContext context: Context): CodeHistoryStore {
         return CodeHistoryStore(
             baseDir = File(context.filesDir, "code_history"),
-            deepMemoryDir = File(context.filesDir, "code_memory"),
-            standardMemoryDir = File(context.filesDir, "code_memory_standard")
+            deepMemoryDir = File(context.filesDir, "code_memory")
         )
     }
 
@@ -236,78 +198,17 @@ object CodeModule {
     }
 
     /**
-     * 标准线 per-workspace 对话记忆（v1.5 双思考逻辑）：与深潜线的
-     * code_memory 目录隔离——两条思考逻辑各自独立会话现场，切换互不污染，
-     * 切回时现场完整恢复。
-     */
-    @Provides
-    @Singleton
-    @Named("codeStandard")
-    fun provideStandardCodeConversationMemory(
-        @ApplicationContext context: Context
-    ): CodeConversationMemory {
-        return CodeConversationMemory(File(context.filesDir, "code_memory_standard"))
-    }
-
-    /**
-     * 织造线 per-workspace 对话记忆（第三思考逻辑线）：独立通道
-     * code_memory_loom——与深潜/标准互不污染，切回时现场完整恢复。
-     */
-    @Provides
-    @Singleton
-    @Named("codeLoom")
-    fun provideLoomCodeConversationMemory(
-        @ApplicationContext context: Context
-    ): CodeConversationMemory {
-        return CodeConversationMemory(File(context.filesDir, "code_memory_loom"))
-    }
-
-    /**
-     * 信使线 per-workspace 对话记忆（第四思考逻辑线）：独立通道
-     * code_memory_courier——与另三线互不污染，切回时现场完整恢复。
-     */
-    @Provides
-    @Singleton
-    @Named("codeCourier")
-    fun provideCourierCodeConversationMemory(
-        @ApplicationContext context: Context
-    ): CodeConversationMemory {
-        return CodeConversationMemory(File(context.filesDir, "code_memory_courier"))
-    }
-
-    /**
-     * 文本加速核（C++17 JNI，token 估算 / 行级 diff / 模糊定位）：
-     * .so 缺失时 NativeTextKernel 内部自动回退纯 Kotlin 实现——这里恒可注入。
-     */
-    @Provides
-    @Singleton
-    fun provideStandardTextKernel(): StandardTextKernel = NativeTextKernel()
-
-    /**
-     * Coding 引擎（@Named("code")）—— v1.5 起为**双思考逻辑路由门面**，
-     * 外再包一层记忆统一注入层（记忆 P0-1）：
+     * Coding 引擎（@Named("code")）。
      *
-     * ```
-     * MemoryAwareCodeEngine ──► DualLogicCodeEngine ──┬── CodeAgentEngine（深潜线：七档思考，v1.2 既有行为）
-     * （四线记忆闭环）                          ├── StandardKitAdapter → standard-loop 库（标准线）
-     *                                                    ├── LoomKitAdapter（织造线）
-     *                                                    └── CourierKitAdapter（信使线）
-     * ```
+     * 2026-12：kit 三条思考线（标准 standard-loop / 织造 loom-weave / 信使
+     * courier-dispatch）已退役——评审结论是「五套循环同时活着，每个特性都要
+     * 写两遍」。现仅存两条路径，都由 [ApexAgentEngine] 承载：
+     * - 经典深潜线：ReAct 主循环（`executeBuildLoop`，七档思考画像）；
+     * - Mcode Sgc 内核：`AgentConfig.kernelLoopEnabled`（设置「推理内核」= mcode）。
      *
-     * 深潜线配置取向（与 Agent 默认差异）：BUILD 循环 + 更高迭代上限
-     * （编码任务链路长）+ 更大工具输出配额（CodeRead 输出被 2000 字符
-     * 默认值截断会毁掉编码循环）。标准线由 [StandardKitAdapter] 接线
-     * apex-kit-standard 库内核（画像回合预算 + 权限门 + 会话压缩 + 子代理
-     * 派发 + 并行工具执行 + 续跑语义 + MCP 指引——循环语义全部在库中）。
-     *
-     * 记忆 P0：kit 三线（标准/织造/信使）此前零记忆接线 —— MemoryAware
-     * 层把「入口召回注入 + 工具轨迹入账 + 任务终局沉淀」补到 kit 三线
-     * （深潜线由内层 ApexAgentEngine 自带，包装层跳过防双份），四个
-     * kit 零改动（extras 通道复用）。
-     *
-     * CodeViewModel 只面向 [CodeEngineFacade] / AgentEngine 编程，
-     * 右上角「思考逻辑」切换经 MemoryAwareCodeEngine.dualLogic.switchLogic
-     * 路由（VM 的 dualLogicEngine getter 已做解包）。
+     * 返回 [CodeAgentEngine]（包装层）而非内层引擎：FusionModule 的引擎人设
+     * 注入端口以 `as? ApexAgentEngine` 识别注入目标——直接返回内层引擎会让
+     * 原本静默关闭的注入口意外打开。
      */
     @Provides
     @Singleton
@@ -331,22 +232,7 @@ object CodeModule {
         // 写入的是全局单例；coding 引擎读同一份才能让装备即时生效——
         // 也避免 46 技能全量注入撞爆 coding 请求体积）。
         skillActivation: com.apex.agent.core.tools.skill.SkillActivationStore,
-        // v1.5 标准线：独立记忆通道 + C++ 文本加速核
-        @Named("codeStandard") standardMemory: CodeConversationMemory,
-        standardTextKernel: StandardTextKernel,
-        // #230 收尾：标准线专用执行器（仅环境门 —— 标准线引擎自带
-        // 业界标准式权限门，共用主执行器的组合门会双弹窗）
-        @javax.inject.Named("standardEngineTools") standardToolExecutor: ToolExecutor,
-        // 织造线（第三线）：独立记忆通道 + 仅环境门执行器（同 #230 纪律）
-        @Named("codeLoom") loomMemory: CodeConversationMemory,
-        @javax.inject.Named("loomEngineTools") loomToolExecutor: ToolExecutor,
-        // 信使线（第四线）：独立记忆通道 + 仅环境门执行器（同 #230 纪律）
-        @Named("codeCourier") courierMemory: CodeConversationMemory,
-        @javax.inject.Named("courierEngineTools") courierToolExecutor: ToolExecutor,
-        // MCP 服务器指引源（initialize 握手的 instructions 字段——标准线
-        // 注入系统提示词，模型拿到服务器官方用法指引）
-        mcpManager: McpManager,
-        // 权限设置源（设置层 → 标准线权限门的实时快照通道）
+        // 上下文策略档位 / 推理内核选择的实时设置源（压缩门与 AgentConfig 读取）
         settingsRepository: com.apex.agent.ui.screen.settings.SettingsRepository,
         // v3 GOAL 模式：目标验收协调器（与 Agent 屏共享单例；深潜线引擎挂
         // 每轮验收钩子，见 ApexAgentEngine.goalCoordinator）
@@ -444,307 +330,6 @@ object CodeModule {
         deepDiveDelegate.contextPolicyPresetProvider = {
             settingsRepository.agentSettings.value.contextPolicyPreset.takeIf { it != 0 }
         }
-        // 设置层权限快照源：模式 + 规则三元组实时读取（与 PermissionModeGate
-        // 的 settingsProvider 同款模式——改设置即时生效）；含空格的模式串
-        // 视为 shell 命令模式（如 "git push*"），其余为工具 id 模式。
-        val standardPermissionSource = object : KitPermissionSource {
-            override fun snapshot(): KitPermissionSource.Snapshot {
-                val settings = settingsRepository.agentSettings.value
-                return KitPermissionSource.Snapshot(
-                    mode = when (settings.permissionMode) {
-                        PermissionMode.BYPASS -> KitPermissionMode.BYPASS
-                        PermissionMode.DEFAULT -> KitPermissionMode.DEFAULT
-                        PermissionMode.ACCEPT_EDITS -> KitPermissionMode.ACCEPT_EDITS
-                        PermissionMode.PLAN -> KitPermissionMode.PLAN
-                    },
-                    rules = settings.permissionRules
-                        .filter { !it.pattern.contains(' ') }
-                        .map { it.toStandard() },
-                    commandRules = settings.permissionRules
-                        .filter { it.pattern.contains(' ') }
-                        .map { it.toStandard() }
-                )
-            }
-        }
-        // 模型信息源：PRIMARY 角色解析链首选项（模型 id + 真实上下文窗口）
-        // ——标准线 env 块注入与压缩预算消费（修复恒 128K 的窗口盲区）。
-        val standardModelInfoProvider: () -> KitModelInfo? = {
-            try {
-                (modelRuntime.resolve(ModelRole.PRIMARY) as? ModelRoleRouter.ResolutionResult.Success)
-                    ?.primary?.profile
-                    ?.let { KitModelInfo(modelId = it.name, contextWindow = it.contextWindow) }
-            } catch (t: Throwable) {
-                null // 解析失败 → 静态 128K 兜底，env 块省略模型行
-            }
-        }
-        // MCP 服务器指引源：已连接服务器的 initialize instructions →
-        // （服务器名 → 指引 + 注册表 id 前缀）。引擎按当前工具面过滤——
-        // 只有该服务器工具真的在面上，指引才注入（防幻觉指引）。
-        // 前缀必须与 McpToolNaming.toolId 同源（v5：Mcp{Server}{Tool}）——
-        // 此前手拼的 v4 写法 mcp__{slug}__ 与实际 id 永不匹配，指引从不注入。
-        val standardMcpInstructionSource = KitMcpInstructionSource {
-            mcpManager.getServerInstructions().map { (server, instructions) ->
-                KitMcpServerInstructions(
-                    serverName = server,
-                    instructions = instructions,
-                    toolIdPrefix = McpToolNaming.serverIdPrefix(server)
-                )
-            }
-        }
-        val standard = StandardKitAdapter(
-            runtime = modelRuntime,
-            toolRegistry = toolRegistry,
-            // #230：标准线走引擎级权限门 + 仅环境门的执行器（防双弹窗）；
-            // 深潜线（delegate = ApexAgentEngine，无引擎级门）继续用主执行器。
-            toolExecutor = standardToolExecutor,
-            memory = standardMemory,
-            contextProvider = codeContextProvider,
-            rulesProvider = RulesProvider(),
-            textKernel = standardTextKernel,
-            // 设置层权限接线（权限模式 + 规则三元组，每轮任务前拉取）
-            permissionSource = standardPermissionSource,
-            // 模型感知上下文窗口（env 块 + 压缩预算）
-            modelInfoProvider = standardModelInfoProvider,
-            // MCP 服务器使用指引（initialize 握手透传）
-            mcpInstructionSource = standardMcpInstructionSource,
-            // v3 子代理预算：标准线派发器与深潜线 SubAgentRunner 同源消费
-            // （设置 → 子代理 的快照，改设置即时生效）
-            subAgentSettingsProvider = {
-                settingsRepository.agentSettings.value.subagent.sanitized()
-            }
-        )
-        // 织造线（第三线，独立库 com.apex.loomkit:loom-weave）：端口适配 +
-        // 库内自有循环（梭回合机 / 权限三态门 / 子线程群 / 织造包——全部在
-        // apex-kit-loom 库演进，宿主仅保留薄适配层）。设置层权限模式 →
-        // 织造模态映射：BYPASS → UNBOUND（无界）、DEFAULT/ACCEPT_EDITS →
-        // FABRIC（布面内自由织）、PLAN → OBSERVE（只读巡视）。
-        val loomPermissionSource = LoomPermissionSource {
-            val settings = settingsRepository.agentSettings.value
-            LoomPermissionSnapshot(
-                mode = when (settings.permissionMode) {
-                    PermissionMode.BYPASS -> LoomAccessMode.UNBOUND
-                    PermissionMode.DEFAULT, PermissionMode.ACCEPT_EDITS -> LoomAccessMode.FABRIC
-                    PermissionMode.PLAN -> LoomAccessMode.OBSERVE
-                },
-                rules = settings.permissionRules
-                    .filter { !it.pattern.contains(' ') }
-                    .map { it.toLoom() },
-                commandRules = settings.permissionRules
-                    .filter { it.pattern.contains(' ') }
-                    .map { it.toLoom() }
-            )
-        }
-        // 织造包目录：共享技能仓库的 coding 域技能（get → 全文指引；
-        // digest → 目录一行摘要）
-        val loomPackageCatalog = object : LoomPackageCatalog {
-            override fun list(): List<LoomPackageInfo> =
-                skillRegistry.getSkillDigests("coding").map {
-                    LoomPackageInfo(id = it.id, title = it.name, summary = it.summary)
-                }
-
-            override fun load(id: String): LoomActivePackage? {
-                val skill = skillRegistry.get(id) ?: return null
-                val scopes = skillRegistry.effectiveScopesOf(id)
-                if ("coding" !in scopes) return null
-                val manifest = skill.manifest
-                return LoomActivePackage(
-                    id = manifest.id,
-                    title = manifest.name,
-                    // 提示词型技能注入正文；其余技能以描述兑底（目录语义仍成立）
-                    instructions = manifest.promptInjection?.takeIf { it.isNotBlank() }
-                        ?: manifest.description
-                )
-            }
-        }
-        val loom = LoomKitAdapter(
-            runtime = modelRuntime,
-            toolRegistry = toolRegistry,
-            // #230 同款：织造线引擎级权限门 + 仅环境门执行器（防双弹窗）
-            toolExecutor = loomToolExecutor,
-            memory = loomMemory,
-            contextProvider = codeContextProvider,
-            rulesProvider = RulesProvider(),
-            textKernel = standardTextKernel,
-            permissionSource = loomPermissionSource,
-            modelInfoProvider = {
-                try {
-                    (modelRuntime.resolve(ModelRole.PRIMARY) as? ModelRoleRouter.ResolutionResult.Success)
-                        ?.primary?.profile
-                        ?.let { LoomModelInfo(modelId = it.name, contextWindow = it.contextWindow) }
-                } catch (t: Throwable) {
-                    null // 解析失败 → 静态 128K 兑底
-                }
-            },
-            packageCatalog = loomPackageCatalog
-        )
-        // 信使线（第四线，独立库 com.apex.courierkit:courier-dispatch）：端口适配
-        // + 库内自有循环（收发匣 / 趟次步进机 / 勘合门 / 档房 / 示廊 / 下站前哨
-        // ——全部在 apex-kit-courier 库演进，宿主仅保留薄适配层）。设置层权限
-        // 规则 → 勘合则例映射：无空格模式 → 工具 id 伪动作（tool）；含空格模式
-        // → 终端命令模式（bash）。权限模式 → 基线则例注入快照头部（后例覆盖
-        // 语义下用户规则仍可收窄/放宽；未注入时库侧 BUILD 角色缺省全放行，
-        // PLAN 只读等模式语义会被整体旁路）。
-        val courierPermissionSource = CourierPermissionSnapshotSource {
-            val settings = settingsRepository.agentSettings.value
-            DispatchPermissionSnapshot(
-                rules = courierModeBaseline(settings.permissionMode) +
-                    settings.permissionRules
-                        .filter { !it.pattern.contains(' ') }
-                        .map { it.toCourierToolRule() },
-                commandRules = settings.permissionRules
-                    .filter { it.pattern.contains(' ') }
-                    .map { it.toCourierToolRule() }
-            )
-        }
-        // 技能目录（示廊清单 + 委派装载）：共享技能仓库的 coding 域技能
-        val courierSkillCatalog = object : CourierSkillCatalog {
-            override fun list(): List<CourierSkillDigest> =
-                skillRegistry.getSkillDigests("coding").map {
-                    CourierSkillDigest(id = it.id, title = it.name)
-                }
-
-            override fun load(id: String): CourierSkillPayload? {
-                val skill = skillRegistry.get(id) ?: return null
-                val scopes = skillRegistry.effectiveScopesOf(id)
-                if ("coding" !in scopes) return null
-                val manifest = skill.manifest
-                return CourierSkillPayload(
-                    id = manifest.id,
-                    title = manifest.name,
-                    instructions = manifest.promptInjection?.takeIf { it.isNotBlank() }
-                        ?: manifest.description
-                )
-            }
-        }
-        // 终端命令探针：从终端类工具参数提取命令串（勘合复合命令逐段核验）
-        val courierCommandProbe = CourierCommandProbe { toolId, arguments ->
-            if (toolId == SHELL_TOOL_ID || toolId.contains("terminal", ignoreCase = true)) {
-                extractJsonStringField(arguments, "command")
-            } else {
-                null
-            }
-        }
-        val courier = CourierKitAdapter(
-            runtime = modelRuntime,
-            toolRegistry = toolRegistry,
-            // #230 同款：信使线勘合门 + 仅环境门执行器（防双弹窗）
-            toolExecutor = courierToolExecutor,
-            memory = courierMemory,
-            contextProvider = codeContextProvider,
-            rulesProvider = RulesProvider(),
-            textKernel = standardTextKernel,
-            permissionSource = courierPermissionSource,
-            modelInfoProvider = {
-                try {
-                    (modelRuntime.resolve(ModelRole.PRIMARY) as? ModelRoleRouter.ResolutionResult.Success)
-                        ?.primary?.profile
-                        ?.let {
-                            CourierModelInfo(
-                                modelId = it.name,
-                                contextWindow = it.contextWindow,
-                                outputLimit = it.maxOutputTokens
-                            )
-                        }
-                } catch (t: Throwable) {
-                    null
-                }
-            },
-            skillCatalog = courierSkillCatalog,
-            commandProbe = courierCommandProbe
-        )
-        return MemoryAwareCodeEngine(
-            dualLogic = DualLogicCodeEngine(
-                deepDive = deepDive,
-                standard = standard,
-                loom = loom,
-                courier = courier,
-                // #395 同款中止收口（四线统一）：深潜线原本在 ApexAgentEngine.abort
-                // 内部收口 userQuestionBridge，kit 三线（标准/织造/信使）无同等接线
-                // ——中止后提问卡残留 UI，「继续」把答案投给已死任务。统一路由层
-                // 前置收口（幂等：深潜线内层二次调用时 deferred 已清，零副作用）。
-                userQuestionGateway = userQuestionBridge
-            ),
-            // 记忆 P0-1：kit 三线补齐记忆闭环（深潜线内层已接线，包装层防双份）
-            memoryObserver = memoryObserver,
-        )
+        return deepDive
     }
-
-    /** 设置层规则 → 织造线规则（效应枚举一一对应）。 */
-    private fun PermissionRule.toLoom(): LoomPermissionRule =
-        LoomPermissionRule(
-            pattern = pattern,
-            effect = when (effect) {
-                PermissionEffect.ALLOW -> LoomRuleEffect.ALLOW
-                PermissionEffect.ASK -> LoomRuleEffect.ASK
-                PermissionEffect.DENY -> LoomRuleEffect.DENY
-            }
-        )
-
-    /** 设置层规则 → 标准线规则（效应枚举一一对应）。 */
-    private fun PermissionRule.toStandard(): KitPermissionRule =
-        KitPermissionRule(
-            pattern = pattern,
-            effect = when (effect) {
-                PermissionEffect.ALLOW -> KitPermissionEffect.ALLOW
-                PermissionEffect.ASK -> KitPermissionEffect.ASK
-                PermissionEffect.DENY -> KitPermissionEffect.DENY
-            }
-        )
-
-    /** 设置层规则 → 信使线工具 id 伪动作则例（无空格=工具 id / 含空格=命令模式→bash）。 */
-    private fun PermissionRule.toCourierToolRule(): DispatchPermissionRule =
-        DispatchPermissionRule(
-            action = if (pattern.contains(' ')) "bash" else "tool",
-            resource = pattern,
-            effect = when (effect) {
-                PermissionEffect.ALLOW -> DispatchRuleEffect.ALLOW
-                PermissionEffect.ASK -> DispatchRuleEffect.ASK
-                PermissionEffect.DENY -> DispatchRuleEffect.DENY
-            }
-        )
-
-    /**
-     * 设置层权限模式 → 信使线基线则例（注入快照头部，后例覆盖语义下
-     * 用户规则仍可收窄/放宽）。映射口径与标准线/织造线对齐：
-     * - BYPASS → 全放行（含 .env 读取——与 Agent 线 BYPASS 语义一致）；
-     * - DEFAULT → 编辑 / 终端 / 网络勘验（读免确认）；
-     * - ACCEPT_EDITS → 编辑放行、终端仍勘验；
-     * - PLAN → 编辑 / 写入 / 终端拒付（只读巡视，`edit * deny` 压轴触发
-     *   工具面整枝剪除）。
-     */
-    private fun courierModeBaseline(mode: PermissionMode): List<DispatchPermissionRule> =
-        when (mode) {
-            PermissionMode.BYPASS -> listOf(
-                DispatchPermissionRule("*", "*", DispatchRuleEffect.ALLOW)
-            )
-            PermissionMode.DEFAULT -> listOf(
-                DispatchPermissionRule("edit", "*", DispatchRuleEffect.ASK),
-                DispatchPermissionRule("bash", "*", DispatchRuleEffect.ASK),
-                DispatchPermissionRule("net", "*", DispatchRuleEffect.ASK)
-            )
-            PermissionMode.ACCEPT_EDITS -> listOf(
-                DispatchPermissionRule("edit", "*", DispatchRuleEffect.ALLOW),
-                DispatchPermissionRule("bash", "*", DispatchRuleEffect.ASK)
-            )
-            PermissionMode.PLAN -> listOf(
-                DispatchPermissionRule("edit", "*", DispatchRuleEffect.DENY),
-                DispatchPermissionRule("write", "*", DispatchRuleEffect.DENY),
-                DispatchPermissionRule("bash", "*", DispatchRuleEffect.DENY)
-            )
-        }
-
-    /** 工具参数 JSON 提取字符串字段（终端命令探针用；坏 JSON 折叠 null）。 */
-    private fun extractJsonStringField(json: String, field: String): String? = try {
-        val obj = kotlinx.serialization.json.Json.parseToJsonElement(json)
-        (obj as? kotlinx.serialization.json.JsonObject)
-            ?.get(field)?.let { el ->
-                (el as? kotlinx.serialization.json.JsonPrimitive)
-                    ?.takeIf { it.isString }?.content
-            }
-    } catch (t: Throwable) {
-        null
-    }
-
-    /** 终端执行工具 id（宿主注册表口径）。 */
-    private const val SHELL_TOOL_ID = "ShellExecute"
 }

@@ -19,8 +19,8 @@ package com.apex.agent.core.engine
  *   的 "## Autonomy" 段（null = 段落省略，PLAN 模式与既有调用方零变化）；
  * - **kit 三线**（standard / loom / courier）：kit 库无自由 system context
  *   通道，由各 Adapter 把 [promptInstruction] 追加进 updateSessionExtras
- *   透传文本（见 StandardKitAdapter / LoomKitAdapter / CourierKitAdapter）；
- * - 四线同步入口：[com.apex.agent.core.code.standard.DualLogicCodeEngine]
+ *   透传文本（历史 kit 适配器同口径，2026-12 已退役）；
+ * - 同步入口：[com.apex.agent.core.engine.ApexAgentEngine.patchConfig]
  *   的 updateAutonomy（与 updateMode 同口径）。
  *
  * ## 前置澄清（仅 FULLY 生效）
