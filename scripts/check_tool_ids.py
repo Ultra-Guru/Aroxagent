@@ -38,7 +38,10 @@ SOURCE_ROOTS = (
     "core/code-tools/src/main/kotlin",
     "core/code-engine/src/main/kotlin",
     "platform/terminal/src/main/kotlin",
+    # 2026-12：浏览器自动化与记忆工具族都是本仓静态声明的 AgentTool（此前漏扫，
+    # 导致「工具数」口径把它们排除在外）——纳入唯一性门禁与数字真源。
     "platform/browser-agent/src/main/kotlin",
+    "platform/memory-host/src/main/kotlin",
     "app/src/main/kotlin",
 )
 
@@ -52,6 +55,10 @@ DECL_HEAD = re.compile(
     r"(?:class|object)\s+(\w+)"
 )
 ID_DECL = re.compile(r"override\s+val\s+id\b\s*(?::[^=\n]*)?=\s*([^\n;]+)")
+# 匿名工具对象（浏览器自动化族的声明形态）：
+#     val navigate = object : StreamingAgentTool { override val id = "BrowserNavigate" … }
+# 2026-12：此前只认具名 class / object，这一族 40+ 个静态工具被静默漏扫。
+ANON_OBJECT_HEAD = re.compile(r"\bobject\s*:\s*([\w.<>,\s?]+?)\s*\{")
 BASE_TOOL_CALL = re.compile(r"\bBaseTool\s*\(([^)]*)\)", re.S)
 ID_ARG = re.compile(r"\bid\s*=\s*\"([^\"]*)\"")
 CONST_DECL = re.compile(r"\bconst\s+val\s+(\w+)\s*(?::\s*String\s*)?=\s*\"([^\"]*)\"")
@@ -178,6 +185,29 @@ def scan(path: Path) -> tuple[list[Hit], list[Hit]]:
     constants = dict(CONST_DECL.findall(text))
     resolved: list[Hit] = []
     unresolved: list[Hit] = []
+
+    # 匿名工具对象：头 = "object : Base {"，体 = 紧随其后的花括号块
+    for match in ANON_OBJECT_HEAD.finditer(text):
+        bases = match.group(1)
+        if not any(re.search(rf"\b{base}\b", bases) for base in TOOL_BASES):
+            continue
+        body_open = text.find("{", match.end() - 1)
+        split = declaration_body(text, body_open) if body_open >= 0 else None
+        if split is None:
+            continue
+        header, body = split
+        cls = "(anonymous tool)"
+        base_line = text.count("\n", 0, match.start()) + 1
+        for m in ID_DECL.finditer(body):
+            if depth_at(body, m.start()) != 1:
+                continue
+            raw = " ".join(m.group(1).split())
+            line = base_line + body.count("\n", 0, m.start())
+            literal = STRING_LITERAL.match(raw)
+            if literal:
+                resolved.append(Hit(path, line, cls, literal.group(1), raw))
+            else:
+                unresolved.append(Hit(path, line, cls, None, raw))
 
     for match in DECL_HEAD.finditer(text):
         split = declaration_body(text, match.start())

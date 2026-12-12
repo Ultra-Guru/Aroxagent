@@ -14,8 +14,8 @@
 #     锁进 .spec/spec_canon.json，改 canon 必须走 PR 评审；
 #   • 违禁字面量（230+ / 230%2B 等旧口径写法）直接扫描，命中即红灯。
 #
-# 15 项检查（前 14 项常驻；第 15 项 About 描述仅在 --description-file 提供
-# 时运行）：
+# 17 项检查（C16 / C17 数字真源对账常驻；第 15 项 About 描述仅在
+# --description-file 提供时运行）：
 #   C01 canon-schema               canon 可解析且语义结构齐备
 #   C02 readme-tool-literals       README 违禁旧口径字面量扫描（230+ / 230%2B）
 #   C03 readme-badge-tool-count    徽章 URL 与 alt 文本 = static_tool_count
@@ -28,9 +28,18 @@
 #   C10 readme-workflow-coverage   每个 workflow 文件都进了 CI/CD 表格
 #   C11 sdk-target-invariant       targetSdk = 28（PRoot exec() 依赖，动即红灯）
 #   C12 sdk-compile-invariant      各模块 compileSdk = 36
-#   C13 readme-no-bare-planner     README 不得裸写 planner_visible_tool_count
-#   C14 canon-distinct-semantics   228 ≠ 238 等语义隔离（防「强行统一」制造新错）
+#   C13 readme-no-bare-planner     README 不得把已退役的规划可见数（228）写成工具数
+#   C14 canon-distinct-semantics   CORE / 别名数落在 (0, static) 区间
 #   C15 github-about-description   About 描述含 static_tool_count（--warn-description 降级告警）
+#   C16 baseline-fresh             docs/mcode-baseline.json 与 scripts/mcode_baseline.py 现算一致
+#   C17 canon-matches-baseline     canon 的 static / core / alias = baseline 同名量
+#
+# 数字真源（2026-12）：canon 里的 static_tool_count / core_tool_count /
+# compat_alias_count 不再手填——它们必须等于 scripts/mcode_baseline.py 从源码
+# 现算的 tool_id_count / core_tool_count / legacy_alias_count（C17），而
+# docs/mcode-baseline.json 必须是这份现算结果的最新快照（C16）。
+# 改工具 → 先跑 python3 scripts/mcode_baseline.py > docs/mcode-baseline.json，
+# 再把 canon 三个数对齐，最后 --sync README。
 #
 # 用法：
 #   校验（quality-gate.yml 已接）：
@@ -159,7 +168,7 @@ def c01_canon_schema(canon, ctx):
         r.fail("canon 文件缺失或不可解析：{}（真源不在，门禁必须红）".format(ctx.canon_path))
         return r
     numbers = canon.get("numbers", {})
-    required = ["static_tool_count", "core_tool_count", "planner_visible_tool_count"]
+    required = ["static_tool_count", "core_tool_count", "compat_alias_count"]
     missing = [k for k in required if not isinstance(numbers.get(k), int)]
     inv = canon.get("invariants", {})
     if not isinstance(inv.get("target_sdk"), int) or not isinstance(inv.get("compile_sdk"), int):
@@ -167,9 +176,9 @@ def c01_canon_schema(canon, ctx):
     if missing:
         r.fail("canon 语义结构缺项：{}".format(", ".join(missing)))
         return r
-    r.note("canon v{} 就绪：static={} core={} planner={}".format(
+    r.note("canon v{} 就绪：static={} core={} alias={}".format(
         canon.get("canon_version"), numbers["static_tool_count"],
-        numbers["core_tool_count"], numbers["planner_visible_tool_count"]))
+        numbers["core_tool_count"], numbers["compat_alias_count"]))
     return r
 
 
@@ -274,12 +283,12 @@ def c05_domain_sum(canon, readme_lines):
     if total_cell != want:
         problems.append("合计行 {} ≠ canon {}".format(total_cell, want))
     if canon:
-        for key, label in (("browser_tool_count", "浏览器自动化"),
-                            ("compat_alias_count", "兼容别名")):
-            want_v = canon["numbers"].get(key)
-            hit = [n for ln, n in rows if label in ln]
-            if want_v is not None and hit and hit[0] != want_v:
-                problems.append("「{}」分项 {} ≠ canon {}={}".format(label, hit[0], key, want_v))
+        # 浏览器自动化（browser_*）由 apex-kit-browser 动态注册，不在静态扫描范围，
+        # 不再是表内分项；只对账静态可推导的兼容别名数。
+        want_alias = canon["numbers"].get("compat_alias_count")
+        hit = [n for ln, n in rows if "兼容别名" in ln]
+        if want_alias is not None and hit and hit[0] != want_alias:
+            problems.append("「兼容别名」分项 {} ≠ canon compat_alias_count={}".format(hit[0], want_alias))
     if problems:
         r.fail("工具全景表与 canon 不一致 —— 表格是推导真源，二选一改齐", problems)
     else:
@@ -467,7 +476,9 @@ def c12_compile_sdk(canon, root):
 
 def c13_no_bare_planner(canon, readme_lines):
     r = CheckResult("C13", "readme-no-bare-planner")
-    pv = canon["numbers"]["planner_visible_tool_count"] if canon else None
+    # 规划可见数（228）是 fix-context-budget 之前的历史口径，已从 canon 退役；
+    # 这里只防它以「N 工具」的形态回流 README 被误读成工具总数。
+    pv = canon.get("retired_numbers", {}).get("planner_visible_tool_count") if canon else None
     pat = r"(?<![0-9]){}(?![0-9])\s*(?:个)?\s*工具".format(pv) if pv is not None else None
     hits = [line_of(readme_lines, i) for i, line in enumerate(readme_lines)
             if pat and re.search(pat, line)]
@@ -488,19 +499,78 @@ def c14_distinct(canon):
         return r
     n = canon["numbers"]
     problems = []
-    if n["planner_visible_tool_count"] == n["static_tool_count"]:
-        problems.append("planner_visible_tool_count 与 static_tool_count 被「统一」成 {} —— "
-                        "两者是不同量，统一即制造新错误".format(n["static_tool_count"]))
-    for key in ("core_tool_count", "browser_tool_count", "compat_alias_count"):
+    for key in ("core_tool_count", "compat_alias_count"):
         if not (0 < n[key] < n["static_tool_count"]):
             problems.append("{}={} 越界（应 0 < x < static={}）".format(
                 key, n[key], n["static_tool_count"]))
     if problems:
         r.fail("canon 语义结构自相矛盾 —— 评审口径时按 number_semantics 逐条核对", problems)
     else:
-        r.note("static={} / core={} / planner={} / browser={} / alias={} 语义隔离成立".format(
-            n["static_tool_count"], n["core_tool_count"], n["planner_visible_tool_count"],
-            n["browser_tool_count"], n["compat_alias_count"]))
+        r.note("static={} / core={} / alias={} 区间语义成立".format(
+            n["static_tool_count"], n["core_tool_count"], n["compat_alias_count"]))
+    return r
+
+
+def load_baseline_module(root):
+    """加载 scripts/mcode_baseline.py（数字真源生成器）。"""
+    import importlib.util
+    path = root / "scripts" / "mcode_baseline.py"
+    spec = importlib.util.spec_from_file_location("mcode_baseline", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def c16_baseline_fresh(root):
+    """docs/mcode-baseline.json 必须是 mcode_baseline.py 现算结果的最新快照。"""
+    r = CheckResult("C16", "baseline-fresh")
+    doc = root / "docs" / "mcode-baseline.json"
+    if not doc.is_file():
+        r.fail("docs/mcode-baseline.json 缺失 —— 跑 python3 scripts/mcode_baseline.py 生成后提交")
+        return r
+    try:
+        module = load_baseline_module(root)
+        actual = module.build()
+        expected = json.loads(doc.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 - 门禁对任何解析失败都必须红灯
+        r.fail("baseline 生成 / 解析失败：{}".format(exc))
+        return r
+    drift = {k: (expected.get(k), v) for k, v in actual.items()
+             if k != "generated_by" and expected.get(k) != v}
+    if drift:
+        r.fail("docs/mcode-baseline.json 过期（expected, actual）—— 重新生成后提交：{}".format(
+            json.dumps(drift, ensure_ascii=False)))
+    else:
+        r.note("baseline 最新：tools={} core={} tests={} workflows={}".format(
+            actual.get("tool_id_count"), actual.get("core_tool_count"),
+            actual.get("jvm_test_count"), actual.get("workflow_count")))
+    return r
+
+
+def c17_canon_matches_baseline(canon, root):
+    """canon 的三个工具数必须等于 baseline 同名量（数字真源 = 脚本现算）。"""
+    r = CheckResult("C17", "canon-matches-baseline")
+    if not canon:
+        r.fail("canon 缺失 —— 无从对账")
+        return r
+    try:
+        baseline = load_baseline_module(root).build()
+    except Exception as exc:  # noqa: BLE001
+        r.fail("baseline 生成失败：{}".format(exc))
+        return r
+    pairs = (("static_tool_count", "tool_id_count"),
+             ("core_tool_count", "core_tool_count"),
+             ("compat_alias_count", "legacy_alias_count"))
+    problems = []
+    for canon_key, base_key in pairs:
+        want = canon["numbers"].get(canon_key)
+        got = baseline.get(base_key)
+        if want != got:
+            problems.append("canon {}={} ≠ baseline {}={}".format(canon_key, want, base_key, got))
+    if problems:
+        r.fail("canon 与数字真源不一致 —— 先重生成 docs/mcode-baseline.json，再把 canon 对齐", problems)
+    else:
+        r.note("canon 三个工具数 = baseline 现算值")
     return r
 
 
@@ -512,7 +582,7 @@ def c15_about_description(canon, description_file, warn_only):
     if not text:
         r.note("描述文件为空 —— 跳过 About 校验（本地/网络降级场景）")
         return r
-    must = canon["github_about"]["description_must_contain"] if canon else "238 tools"
+    must = "{} tools".format(canon["numbers"]["static_tool_count"]) if canon else "238 tools"
     tools_claim = re.search(r"(\d+)\s*tools", text)
     if must in text and tools_claim and tools_claim.group(1) == str(canon["numbers"]["static_tool_count"]):
         r.note("About 描述口径一致（{}）".format(must))
@@ -616,6 +686,8 @@ def run_checks(root, canon_path, description_file, warn_description):
         c12_compile_sdk(canon, root),
         c13_no_bare_planner(canon, readme_lines),
         c14_distinct(canon),
+        c16_baseline_fresh(root),
+        c17_canon_matches_baseline(canon, root),
     ]
     desc = c15_about_description(canon, description_file, warn_description)
     if desc is not None:

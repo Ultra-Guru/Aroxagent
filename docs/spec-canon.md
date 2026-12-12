@@ -35,23 +35,25 @@
 | 类别 | 例子 | 真源 | README 合规形态 |
 |------|------|------|----------------|
 | **可推导** | 发布线版本、workflow 计数 | `.changelog/released/` max(semver)、`.github/workflows/*.yml` 计数 | `{{LATEST_RELEASE}}` / `{{WORKFLOW_COUNT}}` 占位符，或恰好相等的字面值；**过期字面值即红灯** |
-| **需评审** | 静态注册工具数、CORE 数、规划可见数、browser 族数、别名数、targetSdk/compileSdk、About 文案 | `.spec/spec_canon.json` | 等值复述；**改数必须先改 canon（走 PR 评审）** |
+| **脚本现算** | 静态注册工具数、CORE 数、别名数、能力域分项、测试数 | `scripts/mcode_baseline.py` → `docs/mcode-baseline.json` | canon 三个工具数必须等于 baseline 现算值（C17），baseline 快照必须最新（C16）；改工具先重生成 baseline |
+| **需评审** | targetSdk/compileSdk、About 文案 | `.spec/spec_canon.json` | 等值复述；**改数必须先改 canon（走 PR 评审）** |
 
 ## 2. 语义名（禁止裸写数字）
 
 | 语义名 | 值 | 含义 |
 |--------|-----|------|
-| `static_tool_count` | 238 | 静态注册总数，含 14 个兼容别名，不含动态注册 |
-| `core_tool_count` | 77 | 常驻 CORE 工具 |
-| `planner_visible_tool_count` | 228 | 规划提示词注入上限口径，**不是**静态注册总数 |
-| `browser_tool_count` | 41 | 浏览器工具族 |
-| `compat_alias_count` | 14 | 旧工具 id 兼容别名（注册但不下发） |
+| `static_tool_count` | `tool_id_count`（现 251） | 本仓静态声明的工具 id 去重数（`check_tool_ids` 扫描器；含兼容别名、浏览器自动化与记忆工具族；不含 MCP 服务器 / 技能贡献 / 插件 APK 的运行时动态注册） |
+| `core_tool_count` | `core_tool_count`（现 79） | 常驻 CORE 工具（`ToolTierPolicy.CORE_TOOL_IDS`） |
+| `compat_alias_count` | `legacy_alias_count`（现 14） | 旧工具 id 兼容别名（注册但不下发） |
 
-- `228` 与 `238` 是**两个不同的量**：强行统一会制造新错误（changelog 里
-  「不再把 228 个工具全量塞进规划提示词」指的是规划可见数，不是工具总数
-  ——该片段已加语义名标注）。引用时必须带语义名，禁止裸写。
-- 测试用例数（372 → 5,434 之类）属于时间漂移快照，不进 canon：README
-  只需同一时刻自洽，不锁历史数字。
+- 2026-12 起三个工具数不再手填：它们是 `scripts/mcode_baseline.py` 的现算
+  结果（C16 / C17 对账），README 工具全景表的分项同样来自 baseline 的
+  `tool_domains`。
+- 规划可见数（228）与浏览器族数（41）已退役（`retired_numbers`）：前者是
+  fix-context-budget 之前的历史口径，后者改为静态扫描实测值并入分项。
+  C13 只防 228 以「N 工具」的形态回流 README。
+- 测试数 = baseline 的 `jvm_test_count`（`core/*/src/test` 与
+  `platform/mcp-host` 的 `@Test` 注解数，不含 androidTest），随脚本更新。
 
 ## 3. 校验入口
 
@@ -96,9 +98,9 @@ README 的发布线槽位渲染为本版 tag：
    `untrusted_app` 域（Android 10 起 W^X 禁 exec → Ubuntu rootfs 必死，
    Termux 同因钉 28）。C11 红灯时会附这段说明。
 4. **About 描述**：CI 只读校验（C15），绝不自动改写；一次性对齐用
-   `gh api -X PATCH repos/Ultra-Guru/Android-Guru-Agent -f description="… 238 tools …"`。
-5. **工具全景表**是 `static_tool_count` 的推导真源：分项相加必须等于
-   合计等于 canon（C05 双向锁）。
+   `gh api -X PATCH repos/Ultra-Guru/Aroxagent -f description="… <static_tool_count> tools …"`。
+5. **工具全景表**的分项与合计都来自 `docs/mcode-baseline.json` 的
+   `tool_domains` / `tool_id_count`（C05 校验分项求和 = 合计 = canon）。
 
 ## 6. 迁移路线（P0 → P1 → P2）
 

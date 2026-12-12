@@ -1,22 +1,19 @@
 {
   "canon_version": 1,
-  "updated": "2026-11-28",
+  "updated": "2026-12-12",
   "baseline_commit": "90505e0ac40bf38c9809aed8eebbf1c5ba0e299a",
-  "purpose": "口径单一真源（Spec Canon）：仓库所有对外口径数字的唯一出处。README / 徽章 / changelog / GitHub About 里出现的口径，必须能在本文件或仓库事实（.changelog/released、.github/workflows）中找到唯一出处；改本文件必须走 PR 评审。校验入口：scripts/check_spec_canon.py（quality-gate.yml 门禁执行）。",
+  "purpose": "口径单一真源（Spec Canon）：仓库所有对外口径数字的唯一出处。工具数三件（static / core / alias）不再手填：必须等于 scripts/mcode_baseline.py 现算值（C17），docs/mcode-baseline.json 必须是该现算结果的最新快照（C16）。README / 徽章 / changelog / GitHub About 里出现的口径，必须能在本文件或仓库事实（.changelog/released、.github/workflows）中找到唯一出处；改本文件必须走 PR 评审。校验入口：scripts/check_spec_canon.py（quality-gate.yml 门禁执行）。",
   "numbers": {
-    "static_tool_count": 238,
-    "core_tool_count": 77,
-    "planner_visible_tool_count": 228,
-    "browser_tool_count": 41,
+    "static_tool_count": 251,
+    "core_tool_count": 79,
     "compat_alias_count": 14
   },
   "number_semantics": {
-    "static_tool_count": "静态注册工具总数（含 14 个兼容别名，不含 MCP Mcp{Server}{Tool} / 技能 / 插件动态注册）。README 徽章、正文、工具全景表合计与 About 描述共用这一个口径；推导来源是 README 工具全景表 14 个能力域分项之和。",
-    "core_tool_count": "常驻 CORE 工具数（工具系统 V4 渐进披露基线，77 个 CORE 常驻、按需展开）。",
-    "planner_visible_tool_count": "规划提示词注入的可见工具数上限口径（fix-context-budget-real-accounting 收敛后的预算），【不是】静态注册总数——两个量语义不同，禁止混用、禁止强行统一成同一个数。",
-    "browser_tool_count": "browser_* 浏览器工具族数量（工具全景表「浏览器自动化」分项）。",
-    "compat_alias_count": "旧工具 id 兼容别名数量（注册但不下发，ToolTierPolicy.LEGACY_ALIAS_IDS）。",
-    "test_case_count_note": "测试用例数（372 → 5,434 之类）属于时间漂移快照，不进 canon——README 只需同一时刻自洽，不锁历史数字。"
+    "static_tool_count": "本仓静态声明的工具 id 去重数（scripts/mcode_baseline.py → check_tool_ids 扫描器；含兼容别名，含浏览器自动化与记忆工具族，不含 MCP 服务器工具 / 技能贡献工具 / 插件 APK 工具等运行时动态注册）。README 徽章、正文、工具全景表合计与 About 描述共用这一个口径；改工具后先重生成 docs/mcode-baseline.json。",
+    "core_tool_count": "常驻 CORE 工具数（ToolTierPolicy.CORE_TOOL_IDS 字面量个数，工具系统 V4 渐进披露基线）。",
+    "compat_alias_count": "旧工具 id 兼容别名数量（ToolTierPolicy.LEGACY_ALIAS_IDS；注册但不下发）。",
+    "test_case_count_note": "README 的测试数 = docs/mcode-baseline.json 的 jvm_test_count（core/*/src/test 与 platform/mcp-host 的 @Test 注解数，不含 androidTest）；随脚本更新，不锁历史数字。",
+    "tool_domains": "README 工具全景表的分项计数 = docs/mcode-baseline.json 的 tool_domains（分组规则在 scripts/mcode_baseline.py 的 TOOL_DOMAIN_RULES）。"
   },
   "invariants": {
     "target_sdk": 28,
@@ -41,8 +38,8 @@
     "note": "README「版本口径」行里的 源码基线 versionName 与 versionCode 以 app/build.gradle.kts 源码值为唯一出处（findProperty 回退值），README 只允许等值复述。"
   },
   "github_about": {
-    "description_must_contain": "238 tools",
-    "sync_hint": "gh api -X PATCH repos/Ultra-Guru/Android-Guru-Agent -f description=\"… 238 tools …\"（一次性维护动作，见 docs/spec-canon.md；CI 只读校验，绝不自动改写）"
+    "description_must_contain": "251 tools",
+    "sync_hint": "curl -X PATCH https://api.github.com/repos/Ultra-Guru/Aroxagent -H 'Authorization: token …' -d '{{\"description\":\"… 251 tools …\"}}'（一次性维护动作，见 docs/spec-canon.md；CI 只读校验，绝不自动改写）"
   },
   "banned_readme_literals": [
     "230+",
@@ -53,5 +50,10 @@
     "p0": "（当天）交付三件套 + README 首次同步 + 一次性 PATCH About 描述；门禁带 --warn-description 跑一周防误伤。",
     "p1": "（一周内）去掉 --warn-description；release.yml 消费片段后校验自动生效。",
     "p2": "（第二阶段）spec 三件套 requirements/design/tasks 与 canon 语义名对齐，架构决策走 ADR。"
+  },
+  "retired_numbers": {
+    "planner_visible_tool_count": 228,
+    "browser_tool_count": 41,
+    "retire_reason": "规划可见数（228）是 fix-context-budget 之前的历史口径，现已无对应实现量；浏览器族（41）改为静态扫描实测值并入 tool_domains。两者不再是 canon 口径，C13 只防历史数字以「N 工具」形态回流 README。"
   }
 }
