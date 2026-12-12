@@ -60,6 +60,11 @@ class ClusterDecomposeTool(private val host: ClusterToolHost) : BaseTool(
     declaredSchema = toolSchema {
         string("taskId", required = true, description = "Task to decompose")
         integer("depth", description = "Decomposition depth, 1 to 3", minimum = 1.0, maximum = 3.0)
+        stringArray(
+            "subTaskSpecs",
+            required = true,
+            description = "One entry per sub-task: objective :: assignee(role) :: files(globs separated by ;)",
+        )
     },
 ) {
     override fun buildMetadata(): ToolMetadata = ClusterToolMeta.of(id, ClusterToolFamily.TASK_GRAPH, RO)

@@ -216,7 +216,7 @@ jobs:
         run: |
           SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
           # 集群运行时：镜像 classpath 取自 build.gradle.kts，真实执行经端口注入。
-          CLASSPATH="/tmp/build/cluster-model:/tmp/build/cluster-cognition:$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
+          CLASSPATH="/tmp/build/cluster-model:/tmp/build/cluster-cognition:/tmp/build/cluster-tools:/tmp/build/tool-registry:/tmp/build/llm-adapter:/tmp/build/logging:$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
           kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/cluster-engine \
             $(find core/cluster-engine/src/main/kotlin -name "*.kt") \
             -jvm-target 17
