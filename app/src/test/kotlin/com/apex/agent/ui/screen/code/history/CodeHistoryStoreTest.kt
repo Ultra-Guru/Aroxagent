@@ -27,8 +27,7 @@ class CodeHistoryStoreTest {
     private fun newStore(): CodeHistoryStore {
         val base = tmp.newFolder("code_history")
         val deep = tmp.newFolder("code_memory").apply { mkdirs() }
-        val standard = tmp.newFolder("code_memory_standard").apply { mkdirs() }
-        return CodeHistoryStore(base, deep, standard, clock = { fakeNow })
+        return CodeHistoryStore(base, deep, clock = { fakeNow })
     }
 
     private fun snapshot(
@@ -94,13 +93,11 @@ class CodeHistoryStoreTest {
     // ── 引擎记忆双线回写 ─────────────────────────────────────────────
 
     @Test
-    fun `archive copies both engine memory files when present`() {
+    fun `archive copies the engine memory file when present`() {
         val store = newStore()
         val base = tmp.root
         File(base, "code_memory").apply { mkdirs() }
             .resolve("ws_alpha.json").writeText("""[{"role":"user","content":"hi"}]""")
-        File(base, "code_memory_standard").apply { mkdirs() }
-            .resolve("ws_alpha.json").writeText("""[{"role":"user","content":"std"}]""")
 
         val id = store.archive("alpha", snapshot("alpha"))
         assertNotNull(id)
@@ -108,7 +105,8 @@ class CodeHistoryStoreTest {
         val sessionDir = File(base, "code_history").resolve("ws_alpha").resolve(id!!)
         assertTrue(File(sessionDir, "ui.json").exists())
         assertEquals("""[{"role":"user","content":"hi"}]""", File(sessionDir, "deep.json").readText())
-        assertEquals("""[{"role":"user","content":"std"}]""", File(sessionDir, "standard.json").readText())
+        // 2026-12：kit 三线退役后不再归档 standard.json
+        assertFalse(File(sessionDir, "standard.json").exists())
     }
 
     @Test
@@ -117,21 +115,22 @@ class CodeHistoryStoreTest {
         val base = tmp.root
         File(base, "code_memory").apply { mkdirs() }
             .resolve("ws_alpha.json").writeText("""[{"role":"user","content":"deep history"}]""")
-        // 标准线无记忆文件（该会话没在标准线聊过）
+        // 旧版归档遗留的标准线记忆目录：kit 三线退役后恢复时忽略，活位文件不动
         File(base, "code_memory_standard").apply { mkdirs() }
+            .resolve("ws_alpha.json").writeText("""[{"role":"user","content":"legacy"}]""")
 
         val id = store.archive("alpha", snapshot("alpha"))
         // 模拟归档后的新会话：活位记忆被清空/覆写
         File(base, "code_memory").resolve("ws_alpha.json").writeText("[]")
-        File(base, "code_memory_standard").resolve("ws_alpha.json").writeText("""[{"role":"user","content":"stray"}]""")
 
         val restored = store.restoreInto("alpha", id!!)
         assertNotNull(restored)
         assertEquals(3, restored!!.messages.size)
         assertEquals("""[{"role":"user","content":"deep history"}]""",
             File(base, "code_memory").resolve("ws_alpha.json").readText())
-        // 归档里没有 standard.json → 活位删除（引擎重放按空历史处理）
-        assertFalse(File(base, "code_memory_standard").resolve("ws_alpha.json").exists())
+        // 标准线记忆目录不再参与归档/恢复：活位文件原样保留
+        assertEquals("""[{"role":"user","content":"legacy"}]""",
+            File(base, "code_memory_standard").resolve("ws_alpha.json").readText())
     }
 
     @Test

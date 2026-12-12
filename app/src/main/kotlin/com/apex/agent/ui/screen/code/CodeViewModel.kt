@@ -11,10 +11,7 @@ import com.apex.agent.core.code.experience.RoleExperienceStore
 import com.apex.agent.core.code.experience.RoleExperienceTracker
 import com.apex.agent.core.code.longtask.LongTaskTracker
 import com.apex.agent.core.code.longtask.TaskCopyEngine
-import com.apex.agent.core.code.standard.DualLogicCodeEngine
-import com.apex.agent.core.code.standard.MemoryAwareCodeEngine
 import com.apex.agent.core.code.CodeContextSnapshot
-import com.apex.agent.core.code.standard.StandardLogicMode
 import com.apex.agent.core.code.stream.CodeStreamCheckpoint
 import com.apex.agent.core.code.stream.CodeStreamSession
 import com.apex.agent.core.code.stream.StreamToolCall
@@ -280,14 +277,6 @@ class CodeViewModel @Inject constructor(
     internal val codeEngineImpl: CodeEngineFacade?
         get() = codeEngine as? CodeEngineFacade
 
-    /**
-     * 双思考逻辑路由门面（右上角切换入口）。@Named("code") 自记忆 P0
-     * 起为 MemoryAwareCodeEngine 包装（四线记忆闭环）—— 先解包再回退裸
-     * DualLogicCodeEngine（防御其它装配形态，如测试 / 未来再包装）。
-     */
-    internal val dualLogicEngine: DualLogicCodeEngine?
-        get() = (codeEngine as? MemoryAwareCodeEngine)?.dualLogic
-            ?: codeEngine as? DualLogicCodeEngine
 
     // ═══ v6 控制器接线（lazy：viewModelScope 构造后才可用；God-file 预算：
     //     专家模板逻辑独立成文件，VM 只做暴露）═══
@@ -326,8 +315,6 @@ class CodeViewModel @Inject constructor(
         }
         // v1.2 七档思考系统：恢复持久化档位（本字段独立记忆，不随任何复制/模板选项覆盖 —— 档位覆盖位已随任务模板功能移除）
         restoreThinkingLevel()
-        // v1.5 双思考逻辑：恢复档位（空/未知 → 深潜）；先于 setMode（GOAL 恒深潜）
-        restoreLogicMode()
         restoreActiveAtColdStart() // v1.7 部件皮肤会话边界状态机（v1.2/v1.3）
         observeApplyModeAndTier()
         observeContextDenominator() // 圆环分母热刷新（Profile 流订阅，CodeUsageOps.kt）
@@ -348,8 +335,6 @@ class CodeViewModel @Inject constructor(
 
     // ═══ v1.5 思考逻辑四线（深潜 = 自研七档 / 标准 = 任务循环 / 织造 = 经纬交织 / 信使 = 驿传调度）═══
 
-    // ═══ 思考逻辑切换/恢复（setLogicMode/restoreLogicMode）已拆至
-    //     CodeLogicModeOps.kt（God-file 预算纪律；调用点零改动）═══
 
     /** 上下文查看（路由到当前激活逻辑线；深潜线全量，kit 线统计降级）。 */
     fun contextSnapshot(): CodeContextSnapshot? = codeEngineImpl?.contextSnapshot()
@@ -431,7 +416,7 @@ class CodeViewModel @Inject constructor(
         // 纯 ViewModel 状态操作（持久化 + 门面路由 + 会话现场保留），必须在此
         // 截获、不进通用路由。运行中拒绝切换与选择器入口同口径（防丢现场）。
         if (parsed is SlashCommand.Logic) {
-            handleLogicCommand(parsed)
+            explainRetiredLogicCommand(parsed)
             return
         }
         val context = SlashRouteContext(
@@ -501,30 +486,15 @@ class CodeViewModel @Inject constructor(
     }
 
     /**
-     * `/logic:<mode>` 执行体（v1.5 双引擎切换的命令通道，与右上角选择器
-     * 共用 [setLogicMode] 同一入口：持久化 + 门面路由 + 会话现场保留 +
-     * 系统消息回执）。
-     *
-     * - id 解析走 [StandardLogicMode.fromName] 容错别名（standard/std →
-     *   标准；deep_dive/deep/apex → 深潜）；
-     * - 未知 id → 引导消息（不进引擎、不改状态）；
-     * - 运行中拒绝切换 → 与选择器同口径提示（[R.string.code_logic_switch_blocked]）。
+     * `/logic:<mode>` 的退役说明（2026-12）：kit 三条思考线（标准 / 织造 /
+     * 信使）已移除，仅存经典 ReAct 深潜线与 Mcode Sgc 内核。命令保留在解析器里
+     * （否则 `/logic:…` 会被当成普通提示词发给模型），这里只回一条指引：
+     * 内核切换走「设置 → Coding 工位 → 推理内核」。
      */
-    private fun handleLogicCommand(command: com.apex.agent.slash.SlashCommand.Logic) {
-        val mode = StandardLogicMode.fromName(command.id)
-        if (mode == null) {
-            appendSystemMessage(
-                languageManager.getString(R.string.code_logic_unknown_mode, command.id)
-            )
-            return
-        }
-        // setLogicMode 内部已发切换回执（code_logic_switched_*）与
-        // isRunning 拒绝分支（返回 false）；此处补齐命令通道的失败提示。
-        if (!setLogicMode(mode)) {
-            appendSystemMessage(
-                languageManager.getString(R.string.code_logic_switch_blocked)
-            )
-        }
+    private fun explainRetiredLogicCommand(command: com.apex.agent.slash.SlashCommand.Logic) {
+        appendSystemMessage(
+            languageManager.getString(R.string.code_logic_retired_notice, command.id)
+        )
     }
 
     // ═══ #197 模型 API 配置状态（未配置时发送拦截由 UI 层处理）═══

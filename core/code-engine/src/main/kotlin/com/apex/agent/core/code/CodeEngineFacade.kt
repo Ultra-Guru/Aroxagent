@@ -1,6 +1,5 @@
 package com.apex.agent.core.code
 
-import com.apex.agent.core.code.standard.StandardLogicMode
 import com.apex.agent.core.code.thinking.CodeThinkingLevel
 import com.apex.agent.core.engine.AgentEngine
 import com.apex.agent.core.engine.AgentMode
@@ -46,25 +45,10 @@ data class EngineRuntimeState(
 /**
  * # Code Engine Facade — Coding 屏引擎对外契约（四思考逻辑线共用）
  *
- * Coding 屏的「思考逻辑」有四条引擎线（见 [StandardLogicMode]）：
- * - **深潜**（[CodeAgentEngine]，自研七档思考）；
- * - **标准**（`StandardKitAdapter` → standard-loop 库，业界标准 Agent 任务循环）；
- * - **织造**（`LoomKitAdapter` → loom-weave 库，经纬交织范式）；
- * - **信使**（`CourierKitAdapter` → courier-dispatch 库，驿传调度范式）。
- *
- * 四条线都实现本接口，[CodeViewModel] 只面向本接口编程，
- * [com.apex.agent.core.code.standard.DualLogicCodeEngine] 按
- * [StandardLogicMode] 把调用路由到当前激活引擎——VM 永远不知道
- * 「背后换引擎了」，胶囊时间轴 / 长任务追踪 / 权限问答闭环
- * （全部消费 AgentEvent）自然四线通用。
- *
- * 方法清单 = `CodeViewModel` 实际使用的 `codeEngineImpl.*` 调用面
- * （签名与 [CodeAgentEngine] 逐一对齐，深潜线零改动即实现）。
- *
- * 自适应决策说明已从本接口移除（SPE-03 P1-4 统一决策来源）：
- * UI 一律读 `CodeUiState.adaptiveDecision`（VM 侧四线统一预检/
- * 升降档的唯一回显通道），引擎侧不再各自暴露可能为 null 的
- * 决策快照——旧口径 kit 三线恒 null，新调用方易误判「本轮无决策」。
+ * Coding 屏的推理路径有两条（2026-12：kit 三条思考线已退役）——
+ * - **经典深潜线**（[CodeAgentEngine] 包装的 ReAct 主循环，七档思考画像）；
+ * - **Mcode Sgc 内核**（`AgentConfig.kernelLoopEnabled`，由设置的「推理内核」选择）。
+ * 两条都由 [ApexAgentEngine] 承载，本门面只做编码工位的上下文注入与运行态快照。
  */
 interface CodeEngineFacade : AgentEngine {
 
@@ -137,7 +121,7 @@ interface CodeEngineFacade : AgentEngine {
 
     /**
      * SPE-03 P1-1：一次性重放运行态快照（默认实现拆解为既有 update\* 通道，
-     * 四条线零新增实现负担；四线同步通道在 [DualLogicCodeEngine] 广播，
+     * 经典线与内核共用同一入口；运行态同步在 [ApexAgentEngine] 内完成，
      * 档位路由当前激活线）。
      *
      * 调用时机：① 切线后对目标线重放（消除档位缓存滞留，切完即读即一致，

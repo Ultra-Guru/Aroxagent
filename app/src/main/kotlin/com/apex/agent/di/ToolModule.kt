@@ -1162,7 +1162,7 @@ object ToolModule {
         // 会被 PluginManager 拦截（v1.5.0 内置化，防 15 工具旧清单覆盖内置 24 工具）。
     }
 
-    // ── 引擎级执行器（standardEngineTools / loomEngineTools / courierEngineTools）
+    // ── 引擎级执行器（2026-12：kit 三线专用执行器已随思考线退役移除）
     // 已按职责缝拆至 EngineToolExecutorsModule.kt（单文件行预算纪律 + 引擎线装配聚合）。
 
     @Provides

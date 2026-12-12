@@ -56,47 +56,6 @@ when {
 }
 
 // ── 标准任务循环库 composite build（同款拆库模式）─────────────────────────
-// apex-kit-standard 从本仓库抽出为独立库（com.apex.standardkit:standard-loop ——
-// Coding「标准思考逻辑线」的循环内核：画像/权限门/压缩/子代理/并行工具/
-// 续跑语义/MCP 指引）。兄弟目录存在时自动接入（本地开发改一处两边生效）；
-// CI 由 workflow 按 gradle/standard-kit.lock 锁定版本检出（ci.yml / apk.yml /
-// release.yml 的 pinned checkout 步骤）；目录不存在时跳过 —— 走远端
-// Maven 坐标。子目录兜底位供库仓 consumer-check 双仓布局复用。
-val standardKitSibling = file("../apex-kit-standard")
-val standardKitNested = file("apex-kit-standard")
-when {
-    standardKitSibling.isDirectory -> includeBuild(standardKitSibling)
-    standardKitNested.isDirectory -> includeBuild(standardKitNested)
-}
-
-// ── 织造循环库 composite build（同款拆库模式）───────────────────────────
-// apex-kit-loom 从本仓库抽出为独立库（com.apex.loomkit:loom-weave ——
-// Coding「织造思考逻辑线」的循环内核：in-band 标记协议/梭回合机/权限
-// 三态门/子线程群/织造包/digest 压缩）。接线方式与 apex-kit-standard
-// 完全同构：兄弟目录本地开发、嵌套目录 CI consumer-check 兜底、目录
-// 不存在时走远端 Maven 坐标。库仓库：Ultra-Guru/apex-kit-loom（含独立
-// CI + 宿主 consumer-check）。
-val loomKitSibling = file("../apex-kit-loom")
-val loomKitNested = file("apex-kit-loom")
-when {
-    loomKitSibling.isDirectory -> includeBuild(loomKitSibling)
-    loomKitNested.isDirectory -> includeBuild(loomKitNested)
-}
-
-// ── 信使调度库 composite build（同款拆库模式）───────────────────────────
-// apex-kit-courier 从本仓库抽出为独立库（com.apex.courierkit:courier-dispatch
-// —— Coding「信使思考逻辑线」的循环内核：收发匣 steer/queue 投递/趟次步进
-// 机/勘合门/档房卷宗压缩/示廊公告/下站前哨）。接线方式与 apex-kit-loom
-// 完全同构：兄弟目录本地开发、嵌套目录 CI consumer-check 兜底、目录
-// 不存在时走远端 Maven 坐标。库仓库：Ultra-Guru/apex-kit-courier（含独立
-// CI + 宿主 consumer-check）。
-val courierKitSibling = file("../apex-kit-courier")
-val courierKitNested = file("apex-kit-courier")
-when {
-    courierKitSibling.isDirectory -> includeBuild(courierKitSibling)
-    courierKitNested.isDirectory -> includeBuild(courierKitNested)
-}
-
 // ── 工作区浏览器库 composite build（拆库 E1 迁移期）───────────────────────
 // apex-kit-workspace（com.apex.workspace:{core,explorer}）：Coding 模式
 // 全屏工作区浏览器（文件树 / 多格式预览 / Git 面板 / 变更和产物 / 实时跟随）。
@@ -161,7 +120,6 @@ include(":core:cluster-cognition")
 
 // 标准任务循环文本加速核（C++17 JNI：token 估算 / 行级 diff / 模糊定位；
 // 算法层 host 可测，JNI 桥 Android 平台——与 :terminal-native 同款接线）
-include(":core:code-native")
 
 // Android平台层
 include(":platform:privilege")

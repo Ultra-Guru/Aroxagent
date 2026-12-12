@@ -126,7 +126,7 @@
     <string name="code_context_copy_all">Copy all</string>
     <string name="code_context_copied">Copied</string>
     <string name="code_context_no_engine">Engine not ready</string>
-    <string name="code_context_empty">The engine of this logic line does not expose conversation content — usage stats only. Switch to Deep Dive to view the full content</string>
+    <string name="code_context_empty">No conversation content to inspect yet (no exported entries, rules or session extras) — only usage statistics are shown below</string>
     <string name="code_context_role_system">System</string>
     <string name="code_context_role_user">You</string>
     <string name="code_context_role_assistant">Assistant</string>
@@ -318,30 +318,6 @@
     <string name="code_thinking_short_apexcode">Apex</string>
     <string name="code_thinking_short_auto">Adaptive</string>
     <!-- ═══ v1.5 思考逻辑双引擎（右上角切换：深潜 = 自研 / 标准 = 标准任务循环）═══ -->
-    <string name="code_logic_chip">Logic · %1$s</string>
-    <string name="code_logic_selector_title">Thinking logic</string>
-    <string name="code_logic_mode_deep_dive">Deep Dive</string>
-    <string name="code_logic_mode_standard">Standard</string>
-    <string name="code_logic_badge_deep_dive">7 tiers · adaptive</string>
-    <string name="code_logic_badge_standard">agent loop</string>
-    <string name="code_logic_deep_dive_desc">App default: seven thinking depths, auto tier pick before each run, auto escalation when stuck</string>
-    <string name="code_logic_standard_desc">Standard agent loop: role setup, permission prompts, sub-task dispatch, context compaction</string>
-    <string name="code_logic_caps_deep_dive">Seven depths · auto tier pick · iteration and compaction scale with tier</string>
-    <string name="code_logic_caps_standard">Role setup · allow/ask/deny · task sub-agents · session compaction</string>
-    <string name="code_logic_switch_blocked">A task is running — switch after this round ends</string>
-    <string name="code_logic_switched_standard">Thinking logic switched to Standard. The previous session is kept — switch back to continue.</string>
-    <string name="code_logic_mode_loom">Loom</string>
-    <string name="code_logic_badge_loom">interleaved</string>
-    <string name="code_logic_loom_desc">Interleaved loop: replies and tool calls advance in turns, with parallel tasks and mid-run steering</string>
-    <string name="code_logic_caps_loom">Multi-turn tool protocol · parallel sub-tasks · session compaction</string>
-    <string name="code_logic_switched_loom">Thinking logic switched to Loom. The previous session is kept — switch back to continue.</string>
-    <string name="code_logic_mode_courier">Courier</string>
-    <string name="code_logic_badge_courier">dispatch loop</string>
-    <string name="code_logic_courier_desc">Dispatch loop: queued or steered commands, parallel tool runs, permission prompts, sub-task hand-off</string>
-    <string name="code_logic_caps_courier">Command queue · parallel tools · permission prompts · sub-task hand-off</string>
-    <string name="code_logic_switched_courier">Thinking logic switched to Courier. The previous session is kept — switch back to continue.</string>
-    <string name="code_logic_switched_deep_dive">Thinking logic switched to Deep Dive. The previous session is kept — switch back to continue.</string>
-    <string name="code_logic_unknown_mode">/logic:%1$s is not recognized — try /logic:standard, /logic:loom, /logic:courier or /logic:deep_dive (aliases: std, weave, express, deep)</string>
 
     <!-- v1.6 Workspace explorer (apex-kit-workspace); v6 standalone Git panel
          removed 2026-10 (duplicate of the explorer's built-in Git tab) -->
@@ -501,4 +477,6 @@
     <string name="minimal_state_collapsed">Collapsed</string>
     <string name="minimal_git_fmt">Git · %1$s</string>
     <string name="minimal_done_fmt">Done · %1$s</string>
+    <!-- 2026-12：kit 三条思考线（标准 / 织造 / 信使）退役，/logic 命令只回指引 -->
+    <string name="code_logic_retired_notice">/logic:%1$s is no longer available — the Standard / Loom / Courier thinking lines were removed; the classic ReAct loop is the only line. To switch the reasoning kernel use Settings → Coding → Reasoning kernel</string>
 </resources>

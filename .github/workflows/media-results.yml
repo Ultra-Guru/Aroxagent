@@ -77,53 +77,6 @@ jobs:
             echo "::warning::browser-kit 实际检出 $ACTUAL 与锁 $PIN 不一致（ref 解析异常？）"
           fi
 
-      - name: Read apex-kit-standard pin
-        id: akitpin
-        # 锁定文件 gradle/standard-kit.lock 由 sync-standard-kit 工作流自动维护：
-        # standard-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/standard-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-standard (standard-loop composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-standard
-          ref: ${{ steps.akitpin.outputs.sha }}
-          path: apex-kit-standard
-      - name: Read apex-kit-loom pin
-        id: lkitpin
-        # 锁定文件 gradle/loom-kit.lock 由 sync-loom-kit 工作流自动维护：
-        # loom-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/loom-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-loom (loom-weave composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-loom
-          ref: ${{ steps.lkitpin.outputs.sha }}
-          path: apex-kit-loom
-
-      - name: Read apex-kit-courier pin
-        id: ckitpin
-        # 锁定文件 gradle/courier-kit.lock 由 sync-courier-kit 工作流自动维护：
-        # courier-kit main 有新绿提交 → 锁文件 bump → 本仓库 push → 全流水线
-        # 以新锁定版本构建。缺锁回退 main（防御旧分支/分叉构建）。
-        run: |
-          set -euo pipefail
-          PIN=$(head -n 1 gradle/courier-kit.lock 2>/dev/null || true)
-          echo "sha=${PIN:-main}" >> "$GITHUB_OUTPUT"
-      - name: Checkout apex-kit-courier (courier-dispatch composite build, pinned)
-        uses: actions/checkout@v4
-        with:
-          repository: Ultra-Guru/apex-kit-courier
-          ref: ${{ steps.ckitpin.outputs.sha }}
-          path: apex-kit-courier
-
       - name: Read apex-kit-memory pin
         id: mkitpin
         # 认知记忆库（com.apex.memkit:memory-core）锁定文件 gradle/memory-kit.lock
@@ -151,7 +104,7 @@ jobs:
         run: |
           # ubuntu-latest 自带 Android SDK，只需配置路径
           echo "ANDROID_HOME=$ANDROID_HOME"
-          # NDK 27.0.12077973 由 :terminal-native / :core:code-native 显式 ndkVersion 钉版
+          # NDK 27.0.12077973 由 :terminal-native 显式 ndkVersion 钉版
           #（AGP 8.13.2 时代防默认 NDK 漂移到 28.x）。sdkmanager 偶发半截安装
           #（目录在、source.properties 缺失 → CXX1101 硬失败，2026-10-05 run
           # 37327280591 实测：pull_request run 翻车而同 SHA 的 push run 通过，

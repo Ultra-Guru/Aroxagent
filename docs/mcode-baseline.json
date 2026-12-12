@@ -2,8 +2,8 @@
   "core_tool_count": 79,
   "legacy_alias_count": 14,
   "tool_id_count": 251,
-  "jvm_test_count": 4098,
-  "workflow_count": 19,
+  "jvm_test_count": 4036,
+  "workflow_count": 16,
   "kernel_contract_version": "RK-Spec 1.2.1",
   "mcode_kernel_test_count": 475,
   "tool_domains": {

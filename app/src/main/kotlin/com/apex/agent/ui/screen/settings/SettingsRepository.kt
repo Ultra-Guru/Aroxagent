@@ -699,10 +699,9 @@ internal data class SettingsReload(
 @kotlinx.serialization.Serializable
 data class AgentSettings(
     /**
-     * v1.5 Coding 屏思考逻辑（双引擎路由）："" / "deep_dive" = 深潜
-     * （自研七档思考，v1.2 既有行为）；"standard" = 标准（业界标准 Agent
-     * 任务循环：画像/权限门/子代理/压缩）。Coding 屏右上角选择器写入，
-     * CodeViewModel init 恢复（DualLogicCodeEngine.switchLogic 运行时路由）。
+     * @deprecated 2026-12：kit 三条思考线（标准 / 织造 / 信使）退役后本字段不再
+     * 被读取。保留声明只为旧设置 JSON 的向前兼容（ignoreUnknownKeys 下删除
+     * 也安全，留字段是为了让迁移说明有处可指）；推理内核选择见 [reasoningKernel]。
      */
     val codeThinkingLogic: String = "",
     /**

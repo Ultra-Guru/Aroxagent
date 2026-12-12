@@ -232,7 +232,7 @@ private class McpConnectorPort(
  *
  * 注入面说明（Agent 模式移除后）：本端口改指 **编码引擎**（@Named("code")）；
  * CodeAgentEngine 非 Apex 实例 → apply/restore 静默降级（容错面不变）；
- * Coding 引擎（@Named("code") DualLogicCodeEngine）的会话附加通道
+ * Coding 引擎（@Named("code") CodeAgentEngine）的会话附加通道
  * `updateSessionExtras` 已被「小圆环」工具箱占用、`updateRolePersona` 被
  * v6 专家模板占用 —— 无空闲人设通道，不强占。Coding 工位的「强制使用」
  * 由发送侧保障：/fusion chip 每轮经 SlashCommandRouter.routeFusion 注入
