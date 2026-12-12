@@ -20,6 +20,7 @@ SOURCE_ROOTS = (
     'core/code-engine/src/main/kotlin',
     'platform/terminal/src/main/kotlin',
     'platform/browser-agent/src/main/kotlin',
+    'platform/memory-host/src/main/kotlin',
     'app/src/main/kotlin',
 )
 
@@ -65,6 +66,35 @@ class Second : StructuredAgentTool {
 ''',
         })
         self.assertIn('2 个静态可解析 ID', output)
+
+    def test_anonymous_tool_object_is_counted(self):
+        # 回归锁：浏览器自动化族用「val x = object : Tool { … }」声明，
+        # 2026-12 之前扫描器只认具名 class / object，这一族被静默漏扫。
+        output = self.assert_clean({
+            'platform/browser-agent/src/main/kotlin/A.kt': '''class Holder {
+    val navigate = object : StreamingAgentTool {
+        override val id = "BrowserNavigate"
+    }
+    val snapshot = object : AgentTool {
+        override val id: String = "BrowserSnapshot"
+    }
+}
+''',
+        })
+        self.assertIn('2 个静态可解析 ID', output)
+
+    def test_anonymous_tool_object_collision_is_detected(self):
+        self.assert_duplicate({
+            'platform/browser-agent/src/main/kotlin/A.kt': '''class Holder {
+    val first = object : StreamingAgentTool {
+        override val id = "collision"
+    }
+    val second = object : AgentTool {
+        override val id = "collision"
+    }
+}
+''',
+        })
 
     def test_typed_declaration_collides_with_untyped(self):
         self.assert_duplicate({
