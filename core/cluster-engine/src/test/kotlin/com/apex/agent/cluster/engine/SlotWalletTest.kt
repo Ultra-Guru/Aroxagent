@@ -24,7 +24,8 @@ class SlotWalletTest {
         assertTrue(outcome.accepted)
         assertEquals(120L, outcome.usedTokens)
         assertEquals(180L, outcome.releasedTokens)
-        assertEquals(820L, wallet.remaining("slot-a"))
+        // 1000 − 300 + 180：预留先扣，结算退回未用部分
+        assertEquals(880L, wallet.remaining("slot-a"))
         assertEquals(120L, wallet.snapshot().spent["slot-a"])
         assertEquals(1_000L, wallet.snapshot().limits["slot-a"])
     }
@@ -66,7 +67,7 @@ class SlotWalletTest {
         assertEquals(100, granted.size)
         assertEquals(1_000L, granted.sumOf { it.grantedTokens })
         assertEquals(0L, wallet.remaining("slot-a"))
-        assertEquals(100L, wallet.snapshot().reserved["slot-a"])
+        assertEquals(1_000L, wallet.snapshot().reserved["slot-a"])
         // 结算全部预留：退回的钱一分不多一分不少
         var released = 0L
         for (index in 1..200) released += wallet.settle("req-$index", 4L).releasedTokens

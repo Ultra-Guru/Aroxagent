@@ -137,7 +137,8 @@ class ClusterBlackboardTest {
         val third = board.publish("r3", "fact.c", "3", "w")
         assertFalse(third.accepted)
         assertEquals("blackboard_full", third.reason)
-        assertEquals(2L, third.version)
+        // 拒收回执的 version 是该键条目的版本：新键不存在即 0，不是全局版本
+        assertEquals(0L, third.version)
         assertEquals(2, board.snapshot().size)
         assertEquals("1", board.read("fact.a")?.value)
         // 容量只拦新键：已有键照常更新，新值移到写入序末尾

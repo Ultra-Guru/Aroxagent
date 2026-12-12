@@ -60,8 +60,10 @@ class ClusterStreamJournalTest {
         val second = journal.emit(event("b", ts = 42L))
         val third = journal.emit(event("c"))
         assertEquals(listOf(1L, 2L, 3L), listOf(first.seq, second.seq, third.seq))
-        assertEquals(now, first.ts)
-        assertEquals("显式时间戳原样保留", 42L, second.ts)
+        // 时钟每走一步 +25：缺时间戳的 a、c 由日志补，显式的 42 原样保留
+        assertEquals(5_025L, first.ts)
+        assertEquals(5_050L, third.ts)
+        assertEquals(42L, second.ts)
         assertEquals(3L, journal.latestSeq)
         assertEquals(3, journal.size())
     }

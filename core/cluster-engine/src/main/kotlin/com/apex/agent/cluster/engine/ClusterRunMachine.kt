@@ -6,6 +6,7 @@ import com.apex.agent.cluster.model.CognitionPhase
 /**
  * 集群运行状态机（方案 §5.4）：合法迁移表 + 取消路径 + 相位到状态的投影。
  * 终态不可再迁移；在途态取消必须先进 DRAINING，再落 CANCELLED。
+ * 问询与暂停是旁路：答完 / 恢复后回到原在途态（RUNNING 或 VERIFYING），不降级成从头跑。
  */
 object ClusterRunMachine {
 
@@ -34,10 +35,11 @@ object ClusterRunMachine {
             ClusterRunState.SYNTHESIZING, ClusterRunState.DRAINING, ClusterRunState.FAILED,
         ),
         ClusterRunState.PAUSED to setOf(
-            ClusterRunState.RUNNING, ClusterRunState.DRAINING, ClusterRunState.CANCELLED, ClusterRunState.FAILED,
+            ClusterRunState.RUNNING, ClusterRunState.VERIFYING, ClusterRunState.DRAINING,
+            ClusterRunState.CANCELLED, ClusterRunState.FAILED,
         ),
         ClusterRunState.ASKING_USER to setOf(
-            ClusterRunState.RUNNING, ClusterRunState.PAUSED, ClusterRunState.DRAINING,
+            ClusterRunState.RUNNING, ClusterRunState.VERIFYING, ClusterRunState.PAUSED, ClusterRunState.DRAINING,
             ClusterRunState.CANCELLED, ClusterRunState.FAILED,
         ),
         ClusterRunState.VERIFYING to setOf(
