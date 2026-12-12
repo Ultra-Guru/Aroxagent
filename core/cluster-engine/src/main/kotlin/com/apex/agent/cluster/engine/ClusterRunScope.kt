@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -24,7 +23,8 @@ class ClusterRunScope(
     parent: CoroutineScope,
     private val undispatchedLimit: Int = 1,
 ) {
-    private val supervisor = SupervisorJob(parent.job)
+    // 不用 kotlinx 内部 API CoroutineScope.job：取父 Job 只能走 coroutineContext[Job]
+    private val supervisor = SupervisorJob(parent.coroutineContext[Job])
     private val scope = CoroutineScope(parent.coroutineContext + supervisor)
     private val slots = ConcurrentHashMap<String, Job>()
     private val cancelled = AtomicBoolean(false)
