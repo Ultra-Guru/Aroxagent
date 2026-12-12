@@ -240,6 +240,11 @@ jobs:
           # not run, which must never be read as "no duplicates".
           python3 scripts/check_tool_ids.py
 
+      - name: Agent cluster boundary gate (集群隔离)
+        run: |
+          # Agent 集群隔离门禁：集群模块不得依赖思考档位 / slash-logic 体系
+          bash scripts/check_cluster_boundaries.sh
+
       - name: Check duplicate classes
         run: |
           DUPLICATES=$(grep -rh "^class \|^object \|^enum class \|^data class " --include="*.kt" . | sed 's/^[a-z ]*//' | sed 's/[<(].*//' | sort | uniq -d)
