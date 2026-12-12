@@ -64,6 +64,13 @@ class McpHttpTransport(
     @Volatile
     private var sessionId: String? = null
 
+    /**
+     * 服务器在 initialize 响应里确认的协议版本（本次会话的协商结果）。
+     * @Volatile：同 [sessionId]（握手后的首个 tools/list 与后续调用并发读）。
+     */
+    @Volatile
+    private var negotiatedProtocolVersion: String? = null
+
     override suspend fun send(id: Int?, payload: String): JsonObject? =
         withContext(Dispatchers.IO) { post(id, payload) }
 
@@ -74,6 +81,7 @@ class McpHttpTransport(
         // 会话 id 随 transport 实例生命周期丢弃；下次 connect 构造新
         // transport，initialize 重新协商新会话。
         sessionId = null
+        negotiatedProtocolVersion = null
     }
 
     private suspend fun post(id: Int?, body: String): JsonObject? {
@@ -86,7 +94,8 @@ class McpHttpTransport(
         // P1 修复：Streamable HTTP 会话头 —— initialize 之后的所有请求
         // 回带服务端分配的 Mcp-Session-Id；有状态服务器缺此头即 404。
         sessionId?.let { builder.addHeader(SESSION_ID_HEADER, it) }
-        builder.addHeader(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION)
+        // 规范：回带本次会话协商出的协议版本（initialize 响应里的 protocolVersion）
+        builder.addHeader(PROTOCOL_VERSION_HEADER, negotiatedProtocolVersion ?: PROTOCOL_VERSION)
 
         config.apiKey?.takeIf { it.isNotBlank() }?.let { key ->
             builder.addHeader("Authorization", "Bearer $key")
@@ -135,7 +144,13 @@ class McpHttpTransport(
                         "（网关误路由或服务器异常）"
                 )
             }
-            parseBody(responseBody, response.code, id)
+            val frame = parseBody(responseBody, response.code, id)
+            // 版本协商：initialize 响应的 result.protocolVersion 即服务器确认的
+            // 本次会话版本（非 initialize 响应没有该字段，自然不触发）。
+            frame?.get("result")?.let { result -> (result as? JsonObject)?.get("protocolVersion") }
+                ?.jsonPrimitive?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?.let { negotiatedProtocolVersion = it }
+            frame
         }
     }
 
@@ -211,7 +226,15 @@ class McpHttpTransport(
         /** 协议版本请求头（规范要求 initialize 之后的所有请求携带）。 */
         const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
 
-        /** 客户端宣告/协商的协议版本（与 initialize 参数一致）。 */
+        /**
+         * 客户端宣告的协议版本（与 initialize 参数一致）。
+         *
+         * 2026-12：版本协商从「恒回带 2024-11-05」改为**回带服务器在 initialize
+         * 响应里确认的版本**——规范把 `MCP-Protocol-Version` 定义为本次会话
+         * *协商出的*版本；服务器回应更新的修订版时仍回带旧值，严格实现的
+         * 服务器会以 400 拒绝后续请求（表象是「握手成功但零工具」）。
+         * 握手前 / 服务器未回应版本时回退本常量。
+         */
         const val PROTOCOL_VERSION = "2024-11-05"
 
         /** 错误体读取上限（截断语义：摘要只取前 200 字符，Issue #345）。 */
