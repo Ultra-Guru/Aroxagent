@@ -203,6 +203,15 @@ jobs:
             $(find core/cluster-cognition/src/main/kotlin -name "*.kt") \
             -jvm-target 17
 
+      - name: Compile core:cluster-engine (Agent 集群运行时原语)
+        run: |
+          SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
+          # 集群运行时：镜像 classpath 取自 build.gradle.kts，真实执行经端口注入。
+          CLASSPATH="/tmp/build/cluster-model:/tmp/build/cluster-cognition:$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
+          kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/cluster-engine \
+            $(find core/cluster-engine/src/main/kotlin -name "*.kt") \
+            -jvm-target 17
+
       - name: Compile platform:code-workspace (编码工作区管理)
         run: |
           SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
@@ -518,6 +527,7 @@ jobs:
         #       ticker 文案（纯 JVM）—— 集群与 Coding 隔离，测试同样独立成模块
         #   :core:cluster-cognition:test —— Agent 集群八相认知循环 / 策略选择 / 证据门 /
         #       恢复路由 / 停止条件（纯 JVM）
+        #   :core:cluster-engine:test —— Agent 集群运行时 / 黑板 CAS / 槽位钱包 / 工作区租约 / 事件日志 / 审计信封 / 检查点 / 斜杠命令（纯 JVM）
         #   :core:tool-registry:test —— 质量门：DomParser/BrowserScript 编译
         #       错误修复后必须保持绿 —— 不许删测试保绿，修代码或修测试
         #   :platform:memory-host:testDebugUnitTest —— 记忆拆库后宿主层
@@ -544,6 +554,7 @@ jobs:
             :core:code-engine:test \
             :core:cluster-model:test \
             :core:cluster-cognition:test \
+            :core:cluster-engine:test \
             :core:tool-registry:test \
             :core:su:test \
             :platform:memory-host:testDebugUnitTest \
@@ -565,7 +576,7 @@ jobs:
         run: |
           echo "=== Build Status ==="
           if grep -q "BUILD SUCCESSFUL" build.log; then
-            echo "✅ BUILD SUCCESSFUL — app 编译 + 17 项模块单测 + P70 编译单次通过（#350/#784）"
+            echo "✅ BUILD SUCCESSFUL — app 编译 + 18 项模块单测 + P70 编译单次通过（#350/#784）"
             exit 0
           fi
 
@@ -596,6 +607,7 @@ jobs:
                    :core:agent-engine:test :core:mcode-kernel:test :core:llm-adapter:test :core:code-tools:test :core:code-engine:test \
                    :core:cluster-model:test \
                    :core:cluster-cognition:test \
+                   :core:cluster-engine:test \
                    :core:tool-registry:test :core:su:test :platform:mcp-host:test \
                    :platform:memory-host:testDebugUnitTest \
                    :platform:privilege:testDebugUnitTest :plugins:plugin-workflow:testDebugUnitTest \

@@ -117,6 +117,8 @@ include(":core:code-engine")
 include(":core:cluster-model")
 // Agent 集群认知循环（依赖 cluster-model）
 include(":core:cluster-cognition")
+// Agent 集群运行时原语（依赖 cluster-model / cluster-cognition）
+include(":core:cluster-engine")
 
 // 标准任务循环文本加速核（C++17 JNI：token 估算 / 行级 diff / 模糊定位；
 // 算法层 host 可测，JNI 桥 Android 平台——与 :terminal-native 同款接线）
