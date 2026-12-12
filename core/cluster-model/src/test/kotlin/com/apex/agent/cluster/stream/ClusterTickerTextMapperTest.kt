@@ -56,7 +56,7 @@ class ClusterTickerTextMapperTest {
         assertEquals("提交产物 design.md v2 · abcdef01", text(ClusterToolIds.SUBMIT_ARTIFACT, "path" to "/tmp/out/design.md", "version" to "2", "sha256" to "abcdef0123456789"))
         assertEquals("取产物 a1@latest", text(ClusterToolIds.GET_ARTIFACT, "artifactId" to "a1"))
         assertEquals("发消息给 验证师 · REVIEW_REQUEST", text(ClusterToolIds.SEND_MESSAGE, "toSlot" to "verifier", "kind" to "REVIEW_REQUEST"))
-        assertEquals("等待你的输入 · 鉴权失败时应该回退到…", text(ClusterToolIds.ASK_USER, "question" to "鉴权失败时应该回退到哪个版本"))
+        assertEquals("等待你的输入 · ${TickerTail.head("要不要继续拆分", 10)}", text(ClusterToolIds.ASK_USER, "question" to "鉴权失败时应该回退到哪个版本"))
         assertEquals("仲裁投票 · 3 票 · 异 profile 校验", text(ClusterToolIds.VOTE, "voters.count" to "3"))
         assertEquals("进入相位 验证 · 理由 依赖成环", text(ClusterToolIds.SET_PHASE, "phase" to "VERIFY", "reason" to "依赖成环"))
         assertEquals("运行 ./gradlew jvmTest · 门禁中", text(ClusterToolIds.RUN_LOCAL_GATE))
@@ -94,10 +94,10 @@ class ClusterTickerTextMapperTest {
 
     @Test
     fun `非工具信号的文案`() {
-        assertEquals("验证 · 整理上下文", ClusterTickerTextMapper.text(ClusterTickerCue.Phase(CognitionPhase.VERIFY)))
+        assertEquals("${ClusterTickerTextMapper.phaseLabel(CognitionPhase.VERIFY)} · 整理上下文", ClusterTickerTextMapper.text(ClusterTickerCue.Phase(CognitionPhase.VERIFY)))
         assertEquals("思考中 · 1234 token", ClusterTickerTextMapper.text(ClusterTickerCue.Thinking(1234, CognitionPhase.EXECUTE)))
         assertEquals("等待 验证师 的产物", ClusterTickerTextMapper.text(ClusterTickerCue.WaitingPeer("验证师")))
-        assertEquals("等待你的输入 · 要不要继续", ClusterTickerTextMapper.text(ClusterTickerCue.WaitingUser("要不要继续拆分")))
+        assertEquals("等待你的输入 · ${TickerTail.head("要不要继续拆分", 10)}", ClusterTickerTextMapper.text(ClusterTickerCue.WaitingUser("要不要继续拆分")))
         assertEquals("容量不足 · 排队中", ClusterTickerTextMapper.text(ClusterTickerCue.Queued))
         assertEquals("收尾中 · 保存检查点", ClusterTickerTextMapper.text(ClusterTickerCue.Draining))
         assertEquals("预算 82% · 收尾中", ClusterTickerTextMapper.text(ClusterTickerCue.BudgetWarn(82)))

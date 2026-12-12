@@ -8,6 +8,7 @@ import com.apex.agent.cluster.model.ClusterStrategy
 import com.apex.agent.cluster.model.ClusterSubTask
 import com.apex.agent.cluster.model.ClusterTask
 import com.apex.agent.cluster.model.ClusterToolGrant
+import com.apex.agent.cluster.model.ExclusionProof
 import com.apex.agent.cluster.model.ClusterTraceKind
 import com.apex.agent.cluster.model.CognitionPhase
 import com.apex.agent.cluster.model.CognitionPhase.ARBITRATE
@@ -372,7 +373,7 @@ private class CognitionLoop(
         }
         val outcome = host.plan(effectiveTask, SYNTHESIZE, CognitionPolicies.forPhase(SYNTHESIZE).map { it.id })
         charge(null, outcome.tokens)
-        val answer = outcome.answer.orNullOrBlank()
+        val answer = outcome.answer ?: ""
         if (answer.isBlank()) {
             return conclude(ClusterRunState.FAILED, "综合阶段没有产出结论。", "综合未产出", null)
         }

@@ -77,7 +77,7 @@ object CognitionPolicies {
             PolicyRule(CognitionTrigger.ACCEPTANCE_PASS, CognitionAction.STOP),
             PolicyRule(CognitionTrigger.BUDGET_WARNING, CognitionAction.STOP),
             PolicyRule(CognitionTrigger.LOCAL_GATE_RED, CognitionAction.RETRY),
-            PolicyRule(CognitionTrigger.ACCEPTANCE_MISSING, CognitionAction.REQUEST_REVIEW),
+            PolicyRule(CognitionTrigger.REVIEW_REJECTED, CognitionAction.REQUEST_REVIEW),
             PolicyRule(CognitionTrigger.EVIDENCE_MISSING, CognitionAction.REQUEST_REVIEW),
         ),
         stopConditions = listOf(

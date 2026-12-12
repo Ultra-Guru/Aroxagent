@@ -42,11 +42,11 @@ class ClusterModelsTest {
     @Test
     fun `用量口径为 input 加 output 加 cacheRead 的十分之一`() {
         val usage = ClusterUsage(promptTokens = 1000, completionTokens = 200, cachedTokens = 300)
-        assertEquals(1030L, usage.billedTokens())
+        assertEquals(1230L, usage.billedTokens())
         val sum = usage + ClusterUsage(promptTokens = 10, completionTokens = 5, cachedTokens = 0)
         assertEquals(1010L, sum.promptTokens)
         assertEquals(205L, sum.completionTokens)
-        assertEquals(1030L, sum.cachedTokens)
+        assertEquals(300L, sum.cachedTokens)
     }
 
     @Test
