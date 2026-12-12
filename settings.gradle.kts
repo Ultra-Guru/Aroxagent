@@ -156,6 +156,8 @@ include(":core:code-engine")
 // Agent 集群（与 Coding 模式隔离的独立工作面）：全域共享的数据模型 / 枚举 / 流事件 schema。
 // 纯 Kotlin JVM、零 Android 依赖；接入方向只能是 cognition / engine / tools / app -> cluster-model。
 include(":core:cluster-model")
+// Agent 集群认知循环（依赖 cluster-model）
+include(":core:cluster-cognition")
 
 // 标准任务循环文本加速核（C++17 JNI：token 估算 / 行级 diff / 模糊定位；
 // 算法层 host 可测，JNI 桥 Android 平台——与 :terminal-native 同款接线）

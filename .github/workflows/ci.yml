@@ -270,6 +270,17 @@ jobs:
             $(find core/cluster-model/src/main/kotlin -name "*.kt") \
             -jvm-target 17
 
+      - name: Compile core:cluster-cognition (Agent 集群认知循环)
+        run: |
+          SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
+          # 纯 JVM、只依赖 coroutines + serialization-json（不依赖任何既有引擎模块）：
+          # 集群全域共享的 @Serializable 模型与流事件 schema，供 cluster-cognition /
+          # cluster-engine / cluster-tools 镜像编译挂载。
+          CLASSPATH="/tmp/build/cluster-model:$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
+          kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/cluster-cognition \
+            $(find core/cluster-cognition/src/main/kotlin -name "*.kt") \
+            -jvm-target 17
+
       - name: Kit request sanitizer regression tests
         run: |
           # 中止后继续的悬空 toolCall 400 自愈回归（KitRequestSanitizer）：
@@ -644,6 +655,7 @@ jobs:
         #   :core:code-tools:test —— #148 进程内 LSP 诊断回注（纯 JVM，37/37）
         #   :core:code-engine:test —— #147 子代理事件收集/超时/并发闸门（纯 JVM）
         #   :core:cluster-model:test —— Agent 集群数据模型 / 三流分离路由 / 主流只出结论 /
+#   :core:cluster-cognition:test —— Agent 集群八相认知循环 / 策略选择 / 证据门 / 恢复路由 / 停止条件
         #       ticker 文案（纯 JVM）—— 集群与 Coding 隔离，测试同样独立成模块
         #   :core:tool-registry:test —— 质量门：DomParser/BrowserScript 编译
         #       错误修复后必须保持绿 —— 不许删测试保绿，修代码或修测试
@@ -674,6 +686,7 @@ jobs:
             :platform:mcp-host:test \
             :core:code-engine:test \
             :core:cluster-model:test \
+            :core:cluster-cognition:test \
             :core:tool-registry:test \
             :core:su:test \
             :platform:memory-host:testDebugUnitTest \
@@ -696,7 +709,7 @@ jobs:
         run: |
           echo "=== Build Status ==="
           if grep -q "BUILD SUCCESSFUL" build.log; then
-            echo "✅ BUILD SUCCESSFUL — app 编译 + 16 项模块单测 + P70 编译单次通过（#350/#784）"
+            echo "✅ BUILD SUCCESSFUL — app 编译 + 17 项模块单测 + P70 编译单次通过（#350/#784）"
             exit 0
           fi
 
@@ -726,6 +739,7 @@ jobs:
                    :terminal-emulator:testDebugUnitTest :terminal-view:testDebugUnitTest \
                    :core:agent-engine:test :core:mcode-kernel:test :core:llm-adapter:test :core:code-tools:test :core:code-engine:test \
                    :core:cluster-model:test \
+                   :core:cluster-cognition:test \
                    :core:tool-registry:test :core:su:test :platform:mcp-host:test \
                    :platform:memory-host:testDebugUnitTest \
                    :platform:privilege:testDebugUnitTest :plugins:plugin-workflow:testDebugUnitTest \
