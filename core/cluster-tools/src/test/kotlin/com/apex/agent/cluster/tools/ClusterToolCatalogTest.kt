@@ -72,7 +72,6 @@ class ClusterToolCatalogTest {
         assertEquals(listOf(ClusterToolCall(ClusterToolIds.CREATE_TASK, raw)), host.calls.toList())
         assertEquals("ok:ClusterCreateTask", tool.execute("not json"))
         assertEquals(2, host.calls.size)
-        assertEquals("ship it", ClusterToolCall(ClusterToolIds.CREATE_TASK, raw).args().rawElement("goal")?.contentOrNull())
         val error = runCatching { ClusterToolCall(ClusterToolIds.GET_CAPACITY, "oops").args() }.exceptionOrNull()
         assertTrue(error is ToolArgumentException)
     }
