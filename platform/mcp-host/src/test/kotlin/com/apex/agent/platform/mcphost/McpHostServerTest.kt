@@ -290,6 +290,44 @@ class McpHostServerTest {
     }
 
     @Test
+    fun `initialize echoes a supported requested version and falls back otherwise`() {
+        // 规范：服务器支持客户端请求的版本 → 原样回应
+        val supported = http(
+            "POST", "/mcp",
+            body = """{"jsonrpc":"2.0","id":1,"method":"initialize",
+                       "params":{"protocolVersion":"${McpHostServer.PROTOCOL_VERSION}","capabilities":{},
+                                 "clientInfo":{"name":"it-client","version":"1.0"}}}"""
+        )
+        assertEquals(200, supported.status)
+        assertEquals(
+            McpHostServer.PROTOCOL_VERSION,
+            Json.parseToJsonElement(supported.body).jsonObject["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content
+        )
+        // 不支持的版本（虚构的未来修订版）→ 回主机自身版本，不崩不乱回
+        val unsupported = http(
+            "POST", "/mcp",
+            body = """{"jsonrpc":"2.0","id":1,"method":"initialize",
+                       "params":{"protocolVersion":"2099-01-01","capabilities":{},
+                                 "clientInfo":{"name":"it-client","version":"1.0"}}}"""
+        )
+        assertEquals(200, unsupported.status)
+        assertEquals(
+            McpHostServer.PROTOCOL_VERSION,
+            Json.parseToJsonElement(unsupported.body).jsonObject["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content
+        )
+        // 缺 protocolVersion 的握手同样回自身版本
+        val missing = http(
+            "POST", "/mcp",
+            body = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"""
+        )
+        assertEquals(200, missing.status)
+        assertEquals(
+            McpHostServer.PROTOCOL_VERSION,
+            Json.parseToJsonElement(missing.body).jsonObject["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content
+        )
+    }
+
+    @Test
     fun `notifications initialized returns 202 with session`() {
         val sessionId = initialize()
         val resp = http(
