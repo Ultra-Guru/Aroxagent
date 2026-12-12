@@ -57,7 +57,7 @@ Coding 屏有两种流水式输出 UI（设置 → 工作区 → Coding 工位 �
 | 仓库 | 是什么 |
 | --- | --- |
 | [Android-Guru-Agent-Release](https://github.com/Ultra-Guru/Android-Guru-Agent-Release) | **发布仓库**（正式版 APK / version.json / xdelta3 增量补丁 / patches.json；PR 合并进 main 即全自动构建发布，双落点之一） |
-| [Android-Guru-Agent](https://github.com/Ultra-Guru/Android-Guru-Agent) | **开发仓库 = 本仓库**（同样镜像创建同 tag Release，软件在本仓库也可下载；Gitee 镜像自动同步） |
+| [Aroxagent](https://github.com/Ultra-Guru/Aroxagent) | **开发仓库 = 本仓库**（同样镜像创建同 tag Release，软件在本仓库也可下载；Gitee 镜像自动同步） |
 
 - 本仓库不发「纯文档 PR 也要动版本号」的规矩不存在，但**改用户可感知
   代码必须同时写 `.changelog/unreleased/` 片段**（changelog-gate CI 会拦）；

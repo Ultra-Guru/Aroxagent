@@ -1,10 +1,28 @@
 {
   "core_tool_count": 79,
   "legacy_alias_count": 14,
-  "tool_id_count": 201,
-  "jvm_test_count": 3882,
+  "tool_id_count": 251,
+  "jvm_test_count": 4027,
   "workflow_count": 19,
   "kernel_contract_version": "RK-Spec 1.2.1",
   "mcode_kernel_test_count": 475,
+  "tool_domains": {
+    "编排、自省与配置": 30,
+    "设备与 App 控制": 41,
+    "实用工具": 16,
+    "浏览器自动化": 32,
+    "文件与代码": 19,
+    "Git": 6,
+    "金库与连接器": 6,
+    "兼容别名": 14,
+    "Web 与搜索": 4,
+    "MCP / 技能 / 扩展 / Fusion": 24,
+    "GitHub": 10,
+    "记忆": 7,
+    "手机操控": 11,
+    "Shell": 1,
+    "终端与 Linux": 30
+  },
+  "unscoped_note": "MCP 服务器工具 / 技能贡献工具 / 插件 APK 工具为运行时动态注册，不在静态扫描范围内，不计入 tool_id_count",
   "generated_by": "scripts/mcode_baseline.py"
 }

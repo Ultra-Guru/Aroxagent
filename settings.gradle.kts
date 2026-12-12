@@ -36,7 +36,7 @@ dependencyResolutionManagement {
 // NIA 同款前置检查：JDK 不满足直接给人话报错，而不是等 AGP 在配置中期
 // 抛晦涩异常（本仓 JDK 17 起步，与 CI setup-java 对齐）。
 check(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
-    "Android Guru Agent requires JDK 17+ (current: ${JavaVersion.current()}). " +
+    "Aroxagent requires JDK 17+ (current: ${JavaVersion.current()}). " +
         "Set JAVA_HOME to a JDK 17+ installation. CI reference: .github/workflows (setup-java temurin 17)."
 }
 

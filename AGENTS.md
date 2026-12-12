@@ -1,4 +1,4 @@
-# AGENTS.md — Android-Guru-Agent 仓库协作规则
+# AGENTS.md — Aroxagent 仓库协作规则
 
 > 本文件是仓库自身的规则文件：Coding 模式的 Rules 系统（v1.1 #164）
 > 会自动发现工作区根的 AGENTS.md 并注入会话上下文——把「在这个仓库
@@ -48,6 +48,22 @@
 2. **反模式**：main 源码禁 `javaClass.getMethod` 反射派发、禁
    `printStackTrace()`（`scripts/check_code_quality.sh`）；
 3. **括号平衡**：改完跑 `python3 scripts/kotlin_balance.py <files>`。
+
+## 数字与内核纪律（Spec 2.2 §8，2026-12 落盘）
+
+4. **数字必须有脚本**：写进 docs / README / Spec 的工具数、测试数、CI 条数
+   只能来自 `scripts/mcode_baseline.py`（`docs/mcode-baseline.json` 是它的
+   快照；`check_spec_canon.py` 的 C16 / C17 对账）。改了工具先重生成
+   baseline，再对齐 `.spec/spec_canon.json`，最后 `check_spec_canon.py --sync`；
+   手填数字不得合入；
+5. **装饰性 UI 不得决定编译器 / Compose 版本**：`gradle/libs.versions.toml`
+   的 Kotlin / BOM 版本变更不得以「vendored backdrop 需要」为理由；要么上游化
+   补丁，要么去 vendored；
+6. **内核模块接入方向**：engine → kernel 单向；`core/mcode-kernel` 禁止
+   import 任何既有引擎类型（内核只发事件与端口，产品层做解释）；
+7. **schema 禁写档位键**：`mode / tier / deep_think / thinking_mode /
+   thinking_level` 出现在任何持久化 schema 即红灯（INV-01，内核测试
+   `Inv01Guard`）。
 
 ## Kotlin 陷阱清单（本仓库踩过的真雷）
 
