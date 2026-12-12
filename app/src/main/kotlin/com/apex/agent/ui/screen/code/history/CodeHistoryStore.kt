@@ -13,13 +13,15 @@ import java.io.IOException
 // （clearConversation → codeSessionStore.clear），对话一旦换新就永久丢失，
 // 既没有历史列表可回看，也没有恢复入口。
 //
-// 本仓库补上这一层：**新会话前先把当前对话完整归档**（UI 快照 + 双思考
-// 逻辑的引擎记忆文件），历史面板可列出 / 恢复 / 删除：
+// 本仓库补上这一层：**新会话前先把当前对话完整归档**（UI 快照 + 引擎记忆
+// 文件），历史面板可列出 / 恢复 / 删除：
 //
 // 存储：baseDir/<ws 目录>/<会话 id>/
 //   - ui.json        —— CodeSessionSnapshot（消息/待办/时间轴检查点）
-//   - deep.json      —— 深潜线引擎记忆原文件（code_memory/ws_<id>.json 快照）
-//   - standard.json  —— 标准线引擎记忆原文件（code_memory_standard/ws_<id>.json）
+//   - deep.json      —— 引擎记忆原文件（code_memory/ws_<id>.json 快照）
+//
+// 2026-12：kit 三条思考线（标准 / 织造 / 信使）退役后不再归档 standard.json；
+// 旧归档里的 standard.json 原样留在磁盘，恢复时忽略（兼容读取）。
 //
 // 会话 id = 归档时刻的 epoch 毫秒（13 位定长字符串，字典序即时间序）。
 //
@@ -49,13 +51,11 @@ data class CodeHistoryEntry(
 /**
  * @param baseDir 归档根目录（建议 filesDir/code_history）
  * @param deepMemoryDir 深潜线引擎记忆目录（filesDir/code_memory）
- * @param standardMemoryDir 标准线引擎记忆目录（filesDir/code_memory_standard）
  * @param clock 假钟注入（会话 id = 归档时刻毫秒；测试用可掳时钟，不睡墙钟）
  */
 class CodeHistoryStore(
     private val baseDir: File,
     private val deepMemoryDir: File,
-    private val standardMemoryDir: File,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
 
@@ -84,7 +84,6 @@ class CodeHistoryStore(
             )
             // 引擎记忆原文件拷贝（存在才拷；缺失 = 该会话引擎侧无历史）
             copyIfExists(memoryFileFor(deepMemoryDir, workspaceId), File(dir, DEEP_FILE))
-            copyIfExists(memoryFileFor(standardMemoryDir, workspaceId), File(dir, STANDARD_FILE))
             sessionId
         } catch (e: IOException) {
             runCatching { dir.deleteRecursively() }
@@ -158,7 +157,6 @@ class CodeHistoryStore(
         }
         // 双线引擎记忆回写：归档里没有对应文件 = 目标文件删除（该会话引擎侧为空）
         restoreMemoryFile(File(dir, DEEP_FILE), memoryFileFor(deepMemoryDir, workspaceId))
-        restoreMemoryFile(File(dir, STANDARD_FILE), memoryFileFor(standardMemoryDir, workspaceId))
         return snapshot
     }
 
