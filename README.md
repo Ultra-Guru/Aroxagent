@@ -13,7 +13,7 @@
 **看代码 · 写代码 · 跑终端 · 开浏览器 · 记经验 —— 一部 Android 手机全部做完。**
 
 一个开源的 Android 端 AI 编码工作台：OpenAI 兼容流式 LLM 接入、双推理内核
-（经典 ReAct 七档思考 / Mcode SGC 内核，设置里可切）、**251 个静态注册工具**（八层执行
+（经典 ReAct 七档思考 / Mcode SGC 内核，设置里可切）、**313 个静态注册工具**（八层执行
 硬化 + v4 渐进披露）、PRoot 沙箱化 **Ubuntu 24.04** 终端（真 `apt`、C++ PTY）、
 **41 个浏览器自动化工具**、apex-kit-memory 认知记忆（差分摄取 → 轨迹蒸馏 →
 FSM 旁路回放 → 梦境巩固）、Root → Shizuku → Shell 三级权限执行链、
@@ -32,8 +32,8 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 <a href="https://github.com/Ultra-Guru/Android-Guru-Agent-Release/releases/latest"><img src="https://img.shields.io/badge/📦_下载_APK-发布仓库-2EA44F?logo=github" alt="Download APK"/></a>
 <img src="https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.3.21"/>
 <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"/>
-<a href="#tools"><img src="https://img.shields.io/badge/🧰_内置工具-251-00C2D1" alt="251 Tools"/></a>
-<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4027_个_JVM_用例-2EA44F" alt="Tests"/></a>
+<a href="#tools"><img src="https://img.shields.io/badge/🧰_内置工具-313-00C2D1" alt="313 Tools"/></a>
+<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4151_个_JVM_用例-2EA44F" alt="Tests"/></a>
 <a href="#architecture"><img src="https://img.shields.io/badge/📦_Gradle_模块-22-8A2BE2" alt="22 Modules"/></a>
 <a href="#license"><img src="https://img.shields.io/badge/🪶_license-UGRL_v1.0·受限使用-red" alt="License: UGRL v1.0 restricted"/></a>
 
@@ -82,7 +82,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 
 **工程**
 - [⚡ 权限执行链](#privilege) · [🧩 扩展生态](#ecosystem)
-- [🏗️ 架构总览](#architecture) · [🔧 工具全景（251）](#tools)
+- [🏗️ 架构总览](#architecture) · [🔧 工具全景（313）](#tools)
 - [🚀 快速开始](#quickstart) · [🆚 横向对比](#comparison)
 - [🧪 测试与质量](#testing) · [📊 CI/CD（16 流水线）](#cicd)
 - [📁 仓库结构与规模](#structure) · [🗺️ 路线图](#roadmap)
@@ -127,7 +127,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 
 | 你的设备 | 解锁的能力 |
 |----------|-----------|
-| 普通 Android 8.0+（API 26） | ✅ 全功能基线：PRoot Ubuntu 沙箱终端 + 应用沙箱 shell + 251 工具 + 浏览器 + 记忆 |
+| 普通 Android 8.0+（API 26） | ✅ 全功能基线：PRoot Ubuntu 沙箱终端 + 应用沙箱 shell + 313 工具 + 浏览器 + 记忆 |
 | + [Shizuku](https://shizuku.rikka.app/) | ➕ ADB 级权限（uid=2000）：pm install / settings / input / dumpsys |
 | + Root | ➕ chroot Ubuntu 后端（T98）+ `su` 特权链全系统操作 |
 | + 无障碍授权 | ➕ UI 语义交互（UiTap/UiDump）+ 屏幕感知（记忆采集）+ a11y 截图 |
@@ -150,7 +150,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 | 🧠 | **仿生认知记忆** | 差分摄取（SceneDiffer，压缩 95%+）→ ReAct 轨迹蒸馏（MacroDistiller）→ FSM 宏 **0 token 旁路回放** → 梦境巩固（充电+空闲维护窗）；能量遗忘与晶化、记忆免疫隔离、跨版本拓扑迁移 |
 | 💭 | **双推理内核 + 七档思考** | 经典 ReAct（七档深度 + AUTO 自适应预检与升级）/ Mcode SGC 内核（plan_delta 行动通道 · 验证器终态 · 预算与澄清端口，设置里可切） |
 | 🛰️ | **BYO-LLM** | OpenAI 兼容协议 + 多模型角色路由（含图片自动走 VISION）+ Key 池四轮换模式 + `reasoning_content` 原生思维链透传（R1 / Qwen3-thinking / o 系列） |
-| 🖐️ | **工具系统 V5** | **251 个静态注册工具**（v4 渐进披露：79 个 CORE 常驻，按需展开）+ 八层执行硬化（超时/重试/限流/熔断/追踪/批量/组合动作/环境门控）+ MCP/技能/插件动态扩展 |
+| 🖐️ | **工具系统 V5** | **313 个静态注册工具**（v4 渐进披露：79 个 CORE 常驻，按需展开）+ 八层执行硬化（超时/重试/限流/熔断/追踪/批量/组合动作/环境门控）+ MCP/技能/插件动态扩展 |
 | 🗜️ | **上下文工程** | 三级压缩：工具输出智能截断 → 滑动窗口 → LLM 摘要；双引擎统一水位检查，长任务不爆窗口 |
 | ⚡ | **三级权限执行链** | Root → Shizuku → 普通沙箱 shell 自动降级（30s 缓存 + 审计日志），无 Root 设备也能执行 ADB 级命令；无障碍服务作为独立 UI 能力层 |
 | 🧩 | **四层扩展生态** | MCP（7 台内置服务器 + stdio/http 双传输 + `run_in_sandbox` 路由进 PRoot）× 技能（热重载装卸）× 市场（8 个源）× 插件（声明式功能性 + APK AIDL 双形态） |
@@ -404,7 +404,7 @@ ComposeFoundry 独立工程：
 ```text
 Aroxagent/
 ├── app/                       # 主 APK（applicationId com.apex.agent）：
-│                              #   Agent UI + 编排接入 + 251 个工具注册点(di/ 10 文件)
+│                              #   Agent UI + 编排接入 + 313 个工具注册点(di/ 10 文件)
 ├── core/
 │   ├── agent-engine/          # 编排内核：状态机 / Plan 图 / AskUser / 压缩门 / 思考控制
 │   ├── llm-adapter/           # OpenAI 兼容流式客户端 / 多模型路由 / Key 池 / reasoning 透传
@@ -445,7 +445,7 @@ flowchart TB
     U["用户输入 · Code 屏"] --> ENG["Agent 引擎<br/>BUILD / PLAN / GOAL"]
     ENG --> THINK["推理内核<br/>经典 ReAct 七档 · Mcode SGC"]
     THINK --> LLM["LLM 适配层<br/>OpenAI 兼容 · Key 池 · 角色路由"]
-    LLM --> TOOLS["工具系统 V5<br/>251 内置 + MCP/技能/插件动态"]
+    LLM --> TOOLS["工具系统 V5<br/>313 内置 + MCP/技能/插件动态"]
     TOOLS --> T1["PRoot Ubuntu 终端"]
     TOOLS --> T2["浏览器 41 工具"]
     TOOLS --> T3["设备 / UI / 文件 / Git"]
@@ -459,7 +459,7 @@ flowchart TB
 ---
 
 <a id="tools"></a>
-## 🔧 工具全景（251 个静态注册）
+## 🔧 工具全景（313 个静态注册）
 
 <details open>
 <summary><b>📦 按能力域分组（数字由 <code>scripts/mcode_baseline.py</code> 从源码推导，写入 <code>docs/mcode-baseline.json</code>；各项相加 = 251）</b></summary>
@@ -481,12 +481,13 @@ flowchart TB
 | 🔐 金库与连接器 | 6 | 安全剪贴板金库（VaultAgent）/ IM 连接器 |
 | 🌍 Web 与搜索 | 4 | WebFetch / WebSearch（SearxNG 本地优先链）/ HttpRequest / DownloadFile |
 | 🖱️ Shell | 1 | 三级权限链 ShellExecute（流式输出） |
-| **合计** | **251** | 另有 MCP 服务器工具 / 技能贡献工具 / 插件 APK 工具为**运行时动态注册**，不计入 |
+| 🧩 Agent 集群 | 62 | 只在集群页面的私有注册表，永不进 Coding 全局表 |
+| **合计** | **313** | 另有 MCP 服务器工具 / 技能贡献工具 / 插件 APK 工具为**运行时动态注册**，不计入 |
 
 </details>
 
 **渐进披露（v4）**：`CORE_TOOL_IDS` 只常驻 **79 个**高频核心，其余按需经
-`ToolSearch` / `ToolOpen` 展开 —— 251 个工具不挤爆系统提示词。
+`ToolSearch` / `ToolOpen` 展开 —— 313 个工具不挤爆系统提示词。
 **执行硬化八层**：超时 → 重试阶梯 → 限流 → 熔断 → 追踪 → 批量 → 组合动作 →
 环境门控（详见 [docs/tool-retry-ladder.md](docs/tool-retry-ladder.md)）。
 
@@ -571,7 +572,7 @@ cd Aroxagent
 | 运行位置 | 📱 全程在设备上 | 💻 PC / 服务器 | 📱 设备上 | ☁️ 云端 |
 | 需要服务器/PC | ❌ 不需要 | ✅ 需要 | ❌ 不需要 | ✅（厂商云） |
 | LLM 可换性 | ✅ 任意 OpenAI 兼容 / 局域网 Ollama / Key 池 | 固定模型或自配 | 无 LLM | ❌ 固定 |
-| 执行能力 | **251 工具**：终端 / 文件 / Git / 浏览器 / 设备 UI / 记忆 | 文件 + shell + web | 规则触发，无推理 | 仅对话 |
+| 执行能力 | **313 工具**：终端 / 文件 / Git / 浏览器 / 设备 UI / 记忆 | 文件 + shell + web | 规则触发，无推理 | 仅对话 |
 | Linux 环境 | ✅ PRoot Ubuntu 24.04 沙箱（免 Root） | ✅ 宿主 OS | ❌ | ❌ |
 | 跨会话记忆 | ✅ 语义图 + FSM 宏旁路回放（0 token） | 仓库内文件（CLAUDE.md 等） | ❌ | 云端会话 |
 | 特权操作 | Root → Shizuku → 沙箱三级降级 | 宿主用户权限 | 需 Root 的居多 | ❌ |
@@ -588,7 +589,7 @@ cd Aroxagent
 <a id="testing"></a>
 ## 🧪 测试与质量保障
 
-**core 模块 4027 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
+**core 模块 4151 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
 三道静态门禁（CI / Quality Gate / Guard Rails）：
 
 | 模块 | 测试文件 | 亮点 |

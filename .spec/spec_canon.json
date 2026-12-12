@@ -4,7 +4,7 @@
   "baseline_commit": "90505e0ac40bf38c9809aed8eebbf1c5ba0e299a",
   "purpose": "口径单一真源（Spec Canon）：仓库所有对外口径数字的唯一出处。工具数三件（static / core / alias）不再手填：必须等于 scripts/mcode_baseline.py 现算值（C17），docs/mcode-baseline.json 必须是该现算结果的最新快照（C16）。README / 徽章 / changelog / GitHub About 里出现的口径，必须能在本文件或仓库事实（.changelog/released、.github/workflows）中找到唯一出处；改本文件必须走 PR 评审。校验入口：scripts/check_spec_canon.py（quality-gate.yml 门禁执行）。",
   "numbers": {
-    "static_tool_count": 251,
+    "static_tool_count": 313,
     "core_tool_count": 79,
     "compat_alias_count": 14
   },
@@ -38,8 +38,8 @@
     "note": "README「版本口径」行里的 源码基线 versionName 与 versionCode 以 app/build.gradle.kts 源码值为唯一出处（findProperty 回退值），README 只允许等值复述。"
   },
   "github_about": {
-    "description_must_contain": "251 tools",
-    "sync_hint": "curl -X PATCH https://api.github.com/repos/Ultra-Guru/Aroxagent -H 'Authorization: token …' -d '{{\"description\":\"… 251 tools …\"}}'（一次性维护动作，见 docs/spec-canon.md；CI 只读校验，绝不自动改写）"
+    "description_must_contain": "313 tools",
+    "sync_hint": "curl -X PATCH https://api.github.com/repos/Ultra-Guru/Aroxagent -H 'Authorization: token …' -d '{{\"description\":\"… 313 tools …\"}}'（一次性维护动作，见 docs/spec-canon.md；CI 只读校验，绝不自动改写）"
   },
   "banned_readme_literals": [
     "230+",

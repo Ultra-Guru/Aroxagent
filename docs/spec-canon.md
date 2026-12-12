@@ -42,7 +42,7 @@
 
 | 语义名 | 值 | 含义 |
 |--------|-----|------|
-| `static_tool_count` | `tool_id_count`（现 251） | 本仓静态声明的工具 id 去重数（`check_tool_ids` 扫描器；含兼容别名、浏览器自动化与记忆工具族；不含 MCP 服务器 / 技能贡献 / 插件 APK 的运行时动态注册） |
+| `static_tool_count` | `tool_id_count`（现 313） | 本仓静态声明的工具 id 去重数（`check_tool_ids` 扫描器；含兼容别名、浏览器自动化与记忆工具族；不含 MCP 服务器 / 技能贡献 / 插件 APK 的运行时动态注册） |
 | `core_tool_count` | `core_tool_count`（现 79） | 常驻 CORE 工具（`ToolTierPolicy.CORE_TOOL_IDS`） |
 | `compat_alias_count` | `legacy_alias_count`（现 14） | 旧工具 id 兼容别名（注册但不下发） |
 

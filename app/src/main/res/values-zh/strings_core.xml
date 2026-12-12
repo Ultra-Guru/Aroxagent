@@ -5,6 +5,8 @@
 <resources>
     <!-- ═══ 抽屉与导航目的地（ApexRoot / ApexDrawerContent）═══ -->
     <string name="drawer_ubuntu_env">Ubuntu 环境</string>
+    <!-- Agent 集群：工作台分区里紧跟 Coding 模式之后的独立工作面 -->
+    <string name="drawer_cluster">Agent 集群</string>
 <!-- #197 模板工坊 -->
     <string name="drawer_templates">模板工坊</string>
     <string name="drawer_market">工具聚合中心</string>
