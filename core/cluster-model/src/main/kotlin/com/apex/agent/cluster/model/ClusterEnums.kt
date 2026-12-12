@@ -130,9 +130,9 @@ enum class SubTaskRunState {
 @Serializable
 enum class StreamVisibility { STREAM, TICKER, DETAIL, AUDIT_ONLY }
 
-/** 风险上限：READ_ONLY < CONFIRM_REQUIRED < BLOCKED */
+/** 风险上限：READ_ONLY < CONFIRM_REQUIRED < BLOCKED（带 Cluster 前缀：不与 agent-engine 的 RiskLevel 同名） */
 @Serializable
-enum class RiskLevel { READ_ONLY, CONFIRM_REQUIRED, BLOCKED }
+enum class ClusterRiskLevel { READ_ONLY, CONFIRM_REQUIRED, BLOCKED }
 
 /** 八相认知循环：INTAKE → DECOMPOSE → CONTRACT → DELEGATE → EXECUTE → VERIFY → ARBITRATE → SYNTHESIZE */
 @Serializable
@@ -174,7 +174,7 @@ enum class ClusterStrategy {
 
 /** 证据类型：执行回执（BUILD/TEST/LINT）> 校验器 > 模型自述 */
 @Serializable
-enum class EvidenceKind { BUILD, TEST, LINT, DIFF, SCREENSHOT, TRACE }
+enum class ClusterEvidenceKind { BUILD, TEST, LINT, DIFF, SCREENSHOT, TRACE }
 
 /** 证据门结果：PASS / FAIL(reasons) / BLOCKED_AUDIT */
 @Serializable
@@ -190,7 +190,7 @@ enum class ArbitrationRule { EVIDENCE_FIRST, CONTRACT_FIRST, HUMAN }
 
 /** 认知轨迹事件类型 */
 @Serializable
-enum class TraceKind { DECISION, FORK, DELEGATE, GATE, ARBITRATE, STOP, ESCALATE }
+enum class ClusterTraceKind { DECISION, FORK, DELEGATE, GATE, ARBITRATE, STOP, ESCALATE }
 
 /** 流事件类型（方案 §6.4，对齐 AG-UI） */
 @Serializable
@@ -220,7 +220,7 @@ enum class EventKind {
  * 集群化差异在恢复动作，见 cognition 的 FailureRecovery。
  */
 @Serializable
-enum class FailureClass {
+enum class ClusterFailureClass {
     NETWORK,
     RATE_LIMITED,
     MODEL_REFUSED,

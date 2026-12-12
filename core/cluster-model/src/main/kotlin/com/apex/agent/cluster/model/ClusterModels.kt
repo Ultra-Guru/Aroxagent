@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AcceptanceCriterion(
     val text: String,
-    val evidenceKind: EvidenceKind,
+    val evidenceKind: ClusterEvidenceKind,
 )
 
 /**
@@ -167,7 +167,7 @@ data class ClusterToolGrant(
     val nonce: String,
     val allowTools: List<String> = emptyList(),
     val denyTools: List<String> = emptyList(),
-    val riskCeiling: RiskLevel = RiskLevel.CONFIRM_REQUIRED,
+    val riskCeiling: ClusterRiskLevel = ClusterRiskLevel.CONFIRM_REQUIRED,
     val pathGlobs: List<String> = emptyList(),
     val roleScope: String = "",
     val issuedBy: String? = null,

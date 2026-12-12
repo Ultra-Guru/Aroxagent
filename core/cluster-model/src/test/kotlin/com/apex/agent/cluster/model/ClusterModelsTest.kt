@@ -18,8 +18,8 @@ class ClusterModelsTest {
     fun `目标契约可验证需要非空目标与至少一条验收条件`() {
         assertFalse(GoalContract("").isVerifiable)
         assertFalse(GoalContract("重构鉴权模块").isVerifiable)
-        assertFalse(GoalContract("重构鉴权模块", listOf(AcceptanceCriterion("  ", EvidenceKind.TEST))).isVerifiable)
-        assertTrue(GoalContract("重构鉴权模块", listOf(AcceptanceCriterion("单测通过", EvidenceKind.TEST))).isVerifiable)
+        assertFalse(GoalContract("重构鉴权模块", listOf(AcceptanceCriterion("  ", ClusterEvidenceKind.TEST))).isVerifiable)
+        assertTrue(GoalContract("重构鉴权模块", listOf(AcceptanceCriterion("单测通过", ClusterEvidenceKind.TEST))).isVerifiable)
     }
 
     @Test
@@ -52,7 +52,7 @@ class ClusterModelsTest {
     fun `任务与流事件可序列化往返且不含档位键`() {
         val task = ClusterTask(
             id = "t1",
-            goal = GoalContract("重构鉴权模块并补单测", listOf(AcceptanceCriterion("单测通过", EvidenceKind.TEST))),
+            goal = GoalContract("重构鉴权模块并补单测", listOf(AcceptanceCriterion("单测通过", ClusterEvidenceKind.TEST))),
             policyVersion = ClusterPolicyIds.LEAD_BALANCED,
             createdAt = 1_000L,
             deviceClass = DeviceTier.T3,
@@ -108,7 +108,7 @@ class ClusterModelsTest {
         assertEquals(SubTaskRunState.CREATED, sub.state)
         assertTrue(sub.dependsOn.isEmpty())
         val grant = ClusterToolGrant(id = "g1", slotId = "s1", expiresAt = 10L, nonce = "n1")
-        assertEquals(RiskLevel.CONFIRM_REQUIRED, grant.riskCeiling)
+        assertEquals(ClusterRiskLevel.CONFIRM_REQUIRED, grant.riskCeiling)
         assertTrue(grant.audit)
         assertNull(grant.issuedBy)
         val envelope = ClusterEnvelope(id = "e1", kind = ClusterEnvelopeKind.FACT, body = "b", correlationId = "c", createdAt = 1L)
