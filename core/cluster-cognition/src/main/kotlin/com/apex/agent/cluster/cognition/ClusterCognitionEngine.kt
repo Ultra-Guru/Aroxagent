@@ -237,7 +237,9 @@ private class CognitionLoop(
     private suspend fun runExecute(): CognitionResult? {
         val snapshot = host.snapshot()
         thermal = snapshot.thermal
-        if (snapshot.subTasks.isNotEmpty()) graph = SubTaskGraph(snapshot.subTasks)
+        val liveGraph = SubTaskGraph(snapshot.subTasks)
+        // 成环的快照不能覆盖拆环后的图，否则就绪集永远为空
+        if (snapshot.subTasks.isNotEmpty() && !liveGraph.hasCycle()) graph = liveGraph
         if (ThermalPolicy.shouldDrain(thermal)) {
             gaps += "热状态 SEVERE · 停止派发"
             return conclude(ClusterRunState.DRAINING, "设备过热，按已完成部分收尾并保存检查点。", "热状态 SEVERE", null)
