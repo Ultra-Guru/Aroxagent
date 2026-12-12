@@ -46,7 +46,8 @@ class ClusterTickerTextMapperTest {
     fun `模板占位符取自真实参数`() {
         assertEquals("创建集群任务 · 重构鉴权模块并补全单测再…", text(ClusterToolIds.CREATE_TASK, "goal" to "重构鉴权模块并补全单测再补一遍"))
         assertEquals("拆解目标 → 3 个子任务", text(ClusterToolIds.DECOMPOSE, "subTasks.count" to "3"))
-        assertEquals("拆解目标", text(ClusterToolIds.DECOMPOSE))
+        assertEquals("拆解目标 → 3 个子任务", text(ClusterToolIds.DECOMPOSE, "n" to "3"))
+        assertEquals(false, text(ClusterToolIds.DECOMPOSE).contains("{n}"))
         assertEquals("下发 st-1 · 已排队 2", text(ClusterToolIds.DISPATCH, "subTaskId" to "st-1", "queued" to "2"))
         assertEquals("派给 Android 专家 · st-1", text(ClusterToolIds.ASSIGN_SLOT, "role" to "android-expert", "subTaskId" to "st-1"))
         assertEquals("物化上下文 · 1200 token", text(ClusterToolIds.MATERIALIZE_CONTEXT, "tokens" to "1200"))
