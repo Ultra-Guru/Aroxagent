@@ -4,6 +4,7 @@ import com.apex.agent.core.tools.builtin.SkillInstallTool
 import com.apex.agent.core.tools.connector.ConnectorDef
 import com.apex.agent.core.tools.connector.ConnectorRegistry
 import com.apex.agent.core.tools.marketplace.ClawHubSource
+import com.apex.agent.core.tools.marketplace.MarketLedger
 import com.apex.agent.core.tools.marketplace.GithubMcpSource
 import com.apex.agent.core.tools.marketplace.ModelScopeSource
 import com.apex.agent.core.tools.marketplace.RawGitHubMirrors
@@ -55,6 +56,9 @@ class MarketInstallManager @Inject constructor(
     private val modelScopeSource: ModelScopeSource,
     private val clawHubSource: ClawHubSource,
     private val githubTokenManager: GithubTokenManager,
+    // 市场安装账本（market.lock）：三种注册表的共同索引——装了什么 / 从哪来 /
+    // 内容指纹。不参与安装流程；写盘失败不阻断安装。
+    private val marketLedger: MarketLedger = MarketLedger(File(context.filesDir, "market/market.lock")),
     // GitHub MCP 探测源 + Registry 安装器：「从 GitHub 安装」的 MCP 分支
     //（Anthropic 官方 modelcontextprotocol/servers 等仓库直装）。
     // 依赖无环：RegistryMcpInstaller 只依赖 McpManager + 沙箱执行器。
@@ -144,6 +148,7 @@ class MarketInstallManager @Inject constructor(
                 }
             }
             skillRegistry.install(content).map { manifest ->
+                ledgerSkill(manifest.id, manifest.version, "manifest", content)
                 // 安装即装备：用户从市场装技能的意图就是要用；不激活的话
                 // 渐进披露目录里只是多一行摘要，方法论仍是「未装载」。
                 skillActivation.activate(manifest.id)
@@ -271,7 +276,10 @@ class MarketInstallManager @Inject constructor(
                     try {
                         tmp.writeBytes(bytes)
                         skillRegistry.installFromZip(tmp).fold(
-                            onSuccess = { "已安装 Skill：${it.name}（${it.id}，来自本地 ZIP）" },
+                            onSuccess = {
+                                ledgerSkill(it.id, it.version, "zip", it.toString())
+                                "已安装 Skill：${it.name}（${it.id}，来自本地 ZIP）"
+                            },
                             onFailure = { throw it }
                         )
                     } finally {
@@ -988,12 +996,39 @@ class MarketInstallManager @Inject constructor(
 
     // ═══ MCP ═══
     suspend fun addMcpServer(config: McpServerConfig): Result<String> {
-        return mcpManager.addServer(config).map { "已添加 MCP 服务器：${config.name}" }
+        return mcpManager.addServer(config).map {
+            marketLedger.record(
+                kind = MarketLedger.KIND_MCP,
+                id = config.name,
+                source = "manual",
+                contentHash = MarketLedger.sha256(config.name + "|" + config.url + "|" + config.transport.name)
+            )
+            "已添加 MCP 服务器：${config.name}"
+        }
     }
 
     // ═══ 连接器 ═══
     fun addConnector(def: ConnectorDef): Result<String> {
-        return connectorRegistry.add(def).map { "已添加连接器：${def.name}" }
+        return connectorRegistry.add(def).map {
+            marketLedger.record(
+                kind = MarketLedger.KIND_CONNECTOR,
+                id = def.id,
+                source = "manual",
+                contentHash = MarketLedger.sha256(def.id + "|" + def.type + "|" + def.endpoint)
+            )
+            "已添加连接器：${def.name}"
+        }
+    }
+
+    /** 技能安装入账（市场各安装路径共用的收口点）。 */
+    private fun ledgerSkill(id: String, version: String, source: String, content: String) {
+        marketLedger.record(
+            kind = MarketLedger.KIND_SKILL,
+            id = id,
+            source = source,
+            contentHash = MarketLedger.sha256(content),
+            version = version
+        )
     }
 
     // ─── 内部 ───
