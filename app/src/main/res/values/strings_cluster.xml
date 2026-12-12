@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Agent Cluster strings (English default) — isolated multi-agent workbench. Chinese lives in
+     values-zh/strings_cluster.xml; key sets and placeholders must mirror 1:1 (i18n-mirror gate). -->
+<resources>
+    <string name="cluster_title">Agent Cluster</string>
+    <string name="cluster_empty_state">No cluster task yet. Open settings to pick a team template and a device tier.</string>
+    <string name="cluster_open_settings">Cluster settings</string>
+</resources>

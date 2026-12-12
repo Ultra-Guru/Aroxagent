@@ -5,6 +5,8 @@
 <resources>
     <!-- ═══ Drawer and navigation destinations (ApexRoot / ApexDrawerContent) ═══ -->
     <string name="drawer_ubuntu_env">Ubuntu Env</string>
+    <!-- Agent 集群：工作台分区里紧跟 Coding 模式之后的独立工作面 -->
+    <string name="drawer_cluster">Agent Cluster</string>
 <!-- #197 Template Studio -->
     <string name="drawer_templates">Template Studio</string>
     <string name="drawer_market">Aggregation Center</string>

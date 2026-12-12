@@ -130,6 +130,7 @@ internal fun rememberNavigationBackStack(): NavigationBackStack =
 internal fun destinationFromRoute(route: String): DrawerDestination = when (route) {
     "agent" -> DrawerDestination.Code
     DrawerDestination.Code.route -> DrawerDestination.Code
+    DrawerDestination.Cluster.route -> DrawerDestination.Cluster
     DrawerDestination.Templates.route -> DrawerDestination.Templates
     DrawerDestination.UbuntuEnv.route -> DrawerDestination.UbuntuEnv
     // "skill" route 保留兜底：老用户重建时若停留在原 Skill 页，落到聚合中心

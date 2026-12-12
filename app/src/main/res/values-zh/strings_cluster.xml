@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Agent 集群字符串（中文）—— 隔离的多 agent 工作面。英文默认在 values/strings_cluster.xml；
+     键集与占位符必须 1:1 镜像（i18n-mirror 门禁）。 -->
+<resources>
+    <string name="cluster_title">Agent 集群</string>
+    <string name="cluster_empty_state">还没有集群任务。打开设置选择团队模板与设备档位。</string>
+    <string name="cluster_open_settings">集群设置</string>
+</resources>

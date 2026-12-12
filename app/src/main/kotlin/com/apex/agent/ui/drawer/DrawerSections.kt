@@ -5,9 +5,9 @@ import com.apex.agent.R
 import com.apex.agent.ui.DrawerDestination
 
 /**
- * 抽屉分区（UI-1）—— 15 个一级目的地按职责归组，抽屉以 M3 分区标题分段呈现。
+ * 抽屉分区（UI-1）—— 16 个一级目的地按职责归组，抽屉以 M3 分区标题分段呈现。
  *
- *  - [WORKBENCH] 工作台：编码主工作面 + 模板 + 两个实验场；
+ *  - [WORKBENCH] 工作台：编码主工作面 + Agent 集群（隔离的独立工作面）+ 模板 + 两个实验场；
  *  - [CAPABILITIES] 能力：运行环境 / 浏览器 / 工具聚合 / 记忆；
  *  - [DATA] 数据：用量与存储；
  *  - [SYSTEM] 系统：权限 / 金库 / 日志 / 诊断 / 设置。
@@ -30,7 +30,7 @@ data class DrawerSectionContent(
 /**
  * 完整分组表 —— 抽屉目的地的事实源（纯函数，每次调用返回新列表）。
  *
- * 新增 [DrawerDestination] 时必须在此登记，否则抽屉不显示（单测锁死 15 项全覆盖）。
+ * 新增 [DrawerDestination] 时必须在此登记，否则抽屉不显示（单测锁死 16 项全覆盖）。
  */
 fun groupDrawerDestinations(): List<DrawerSectionContent> = listOf(
     DrawerSectionContent(
@@ -38,6 +38,8 @@ fun groupDrawerDestinations(): List<DrawerSectionContent> = listOf(
         items = listOf(
             // Coding 模式：本软件的唯一核心工作流页
             DrawerDestination.Code,
+            // Agent 集群：多 agent 协作的独立工作面，与 Coding 模式隔离（紧跟其下）
+            DrawerDestination.Cluster,
             // #197 模板工坊：Agent/Coding 双层模板 + Agent 角色详细设置
             DrawerDestination.Templates,
             // 游乐场：插件化街机 —— HTML 游戏插件 + 原生《字符风暴》孪生
