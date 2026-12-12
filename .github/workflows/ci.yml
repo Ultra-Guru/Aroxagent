@@ -259,6 +259,17 @@ jobs:
             $(find core/code-engine/src/main/kotlin -name "*.kt") \
             -jvm-target 17
 
+      - name: Compile core:cluster-model (Agent 集群数据模型)
+        run: |
+          SER_PLUGIN=$HOME/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar
+          # 纯 JVM、只依赖 coroutines + serialization-json（不依赖任何既有引擎模块）：
+          # 集群全域共享的 @Serializable 模型与流事件 schema，供 cluster-cognition /
+          # cluster-engine / cluster-tools 镜像编译挂载。
+          CLASSPATH="$(find /tmp/apex-libs -name '*.jar' | tr '\n' ':')"
+          kotlinc -Xplugin=$SER_PLUGIN -cp "$CLASSPATH" -d /tmp/build/cluster-model \
+            $(find core/cluster-model/src/main/kotlin -name "*.kt") \
+            -jvm-target 17
+
       - name: Kit request sanitizer regression tests
         run: |
           # 中止后继续的悬空 toolCall 400 自愈回归（KitRequestSanitizer）：
@@ -632,6 +643,8 @@ jobs:
         #       Q-01/Q-02/Q-07 + 内核协议 v2（流式/取消/澄清/三级终态）纯 JVM 契约测试
         #   :core:code-tools:test —— #148 进程内 LSP 诊断回注（纯 JVM，37/37）
         #   :core:code-engine:test —— #147 子代理事件收集/超时/并发闸门（纯 JVM）
+        #   :core:cluster-model:test —— Agent 集群数据模型 / 三流分离路由 / 主流只出结论 /
+        #       ticker 文案（纯 JVM）—— 集群与 Coding 隔离，测试同样独立成模块
         #   :core:tool-registry:test —— 质量门：DomParser/BrowserScript 编译
         #       错误修复后必须保持绿 —— 不许删测试保绿，修代码或修测试
         #   :platform:memory-host:testDebugUnitTest —— 记忆拆库后宿主层
@@ -660,6 +673,7 @@ jobs:
             :core:code-tools:test \
             :platform:mcp-host:test \
             :core:code-engine:test \
+            :core:cluster-model:test \
             :core:tool-registry:test \
             :core:su:test \
             :platform:memory-host:testDebugUnitTest \
@@ -711,6 +725,7 @@ jobs:
           for t in :app:testDebugUnitTest :platform:terminal:testDebugUnitTest \
                    :terminal-emulator:testDebugUnitTest :terminal-view:testDebugUnitTest \
                    :core:agent-engine:test :core:mcode-kernel:test :core:llm-adapter:test :core:code-tools:test :core:code-engine:test \
+                   :core:cluster-model:test \
                    :core:tool-registry:test :core:su:test :platform:mcp-host:test \
                    :platform:memory-host:testDebugUnitTest \
                    :platform:privilege:testDebugUnitTest :plugins:plugin-workflow:testDebugUnitTest \
