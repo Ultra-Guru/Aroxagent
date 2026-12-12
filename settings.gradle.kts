@@ -117,6 +117,8 @@ include(":core:code-engine")
 include(":core:cluster-model")
 // Agent 集群认知循环（依赖 cluster-model）
 include(":core:cluster-cognition")
+// Agent 集群工具族（依赖 tool-registry / cluster-model / cluster-cognition）
+include(":core:cluster-tools")
 // Agent 集群运行时原语（依赖 cluster-model / cluster-cognition）
 include(":core:cluster-engine")
 

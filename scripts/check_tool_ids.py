@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Every module that may declare agent tools.
 SOURCE_ROOTS = (
     "core/tool-registry/src/main/kotlin",
+    "core/cluster-tools/src/main/kotlin",
     "core/code-tools/src/main/kotlin",
     "core/code-engine/src/main/kotlin",
     "platform/terminal/src/main/kotlin",
