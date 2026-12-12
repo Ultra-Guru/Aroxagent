@@ -106,7 +106,7 @@ internal fun CodeViewModel.switchToGoalFromPlan() {
     }
 }
 
-/** 引擎四线推送（DualLogicCodeEngine.updateAutonomy 同步四条线；Goal 启动扩展共用）。 */
+/** 引擎自主档推送（CodeEngineFacade.updateAutonomy；Goal 启动扩展共用）。 */
 internal fun CodeViewModel.pushAutonomyToEngine() {
     val mode = _uiState.value.mode
     // PLAN 无自主级别：null = 清除指令（EnginePrompts 段落省略）。

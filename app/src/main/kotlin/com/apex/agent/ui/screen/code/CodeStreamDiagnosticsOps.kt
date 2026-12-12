@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.update
 /**
  * CodeStreamDiagnosticsOps — 流式回合诊断收束（SPE-08 P1-1 / P1-4，
  * 自 CodeViewModel 抽出保 1200 行 SRP 预算，仓库 Ops 扩展模式同
- * CodeLogicModeOps.kt）。
+ * CodeEngineFacade 的运行态快照）。
  *
  * 职责：
  *  - [onStreamTurnStats]：引擎转发的 `AgentEvent.StreamTurnStats`（每次

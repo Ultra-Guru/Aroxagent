@@ -104,7 +104,8 @@ sealed interface SlashCommand {
      * Agent 屏无双引擎，走通用路由后只展示引导性系统消息（不执行、
      * 不转发原文给引擎，防止 `/logic:foo` 被当作自由文本误执行）。
      *
-     * id 解析交给 [com.apex.agent.core.code.standard.StandardLogicMode.fromName]
+     * 2026-12：kit 三线退役后该命令只返回指引（见 CodeViewModel）；保留类型是为了
+     * 不让 `/logic:…` 被当成普通提示词发给模型。历史 id 校验曾由已退役的思考线枚举完成
      * （容错别名：standard/std → 标准；deep_dive/deep/apex → 深潜；
      * 未知 id → 引导消息由 VM 层发出）。
      */

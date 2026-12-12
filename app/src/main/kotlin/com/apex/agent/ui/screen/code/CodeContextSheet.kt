@@ -134,7 +134,7 @@ internal fun CodeContextSheet(
                 snapshot.globalRules.isNullOrBlank() &&
                 snapshot.sessionExtras.isNullOrBlank()
             ) {
-                // kit 三线降级态：统计真实，内容不可见（引擎未开放导出）
+                // 会话内容为空（引擎尚未导出条目且无规则 / 附加上下文）——仅显示用量统计
                 Text(
                     text = stringResource(R.string.code_context_empty),
                     style = MaterialTheme.typography.bodySmall,

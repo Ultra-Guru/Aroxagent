@@ -383,7 +383,8 @@ class AgentSettingSetTool(
         }
 
         // ── 字段枚举值集合（与 SettingsRepository/AgentSettings 默认值同源）──
-        val CODE_THINKING_LOGIC_VALUES = setOf("deep_dive", "standard")
+        // 2026-12：kit 三线（standard / loom / courier）退役后仅接受 deep_dive（空串等价）
+        val CODE_THINKING_LOGIC_VALUES = setOf("deep_dive")
         val CODE_THINKING_LEVEL_VALUES = setOf(
             "none", "light", "standard", "deep", "maximum", "ultracode", "apexcode"
         )

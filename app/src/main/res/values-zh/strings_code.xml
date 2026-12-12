@@ -126,7 +126,7 @@
     <string name="code_context_copy_all">复制全部</string>
     <string name="code_context_copied">已复制</string>
     <string name="code_context_no_engine">引擎未就绪</string>
-    <string name="code_context_empty">当前逻辑线的引擎未开放会话内容查看，仅显示用量统计；切回「深潜」线可查看完整内容</string>
+    <string name="code_context_empty">本轮还没有可查看的会话内容（尚无导出条目，也没有规则或附加上下文）——下方仅显示用量统计</string>
     <string name="code_context_role_system">系统</string>
     <string name="code_context_role_user">你</string>
     <string name="code_context_role_assistant">助手</string>
@@ -318,30 +318,6 @@
     <string name="code_thinking_short_apexcode">Apex</string>
     <string name="code_thinking_short_auto">Adaptive</string>
     <!-- ═══ v1.5 思考逻辑双引擎（右上角切换：深潜 = 自研 / 标准 = 标准任务循环）═══ -->
-    <string name="code_logic_chip">逻辑 · %1$s</string>
-    <string name="code_logic_selector_title">思考逻辑</string>
-    <string name="code_logic_mode_deep_dive">深潜</string>
-    <string name="code_logic_mode_standard">标准</string>
-    <string name="code_logic_badge_deep_dive">七档 · 自适应</string>
-    <string name="code_logic_badge_standard">任务循环</string>
-    <string name="code_logic_deep_dive_desc">默认逻辑:七档思考深度,发送前自动选档,卡住时自动加深</string>
-    <string name="code_logic_standard_desc">标准 Agent 循环:角色设定、权限确认、子任务委派、上下文压缩</string>
-    <string name="code_logic_caps_deep_dive">七档深度 · 自动选档 · 迭代与压缩随档缩放</string>
-    <string name="code_logic_caps_standard">角色画像 · 权限三选 · task 子代理 · 会话压缩</string>
-    <string name="code_logic_switch_blocked">任务运行中——请等本轮结束再切换</string>
-    <string name="code_logic_switched_standard">思考逻辑已切换为「标准」。原会话已保留,切回即可继续。</string>
-    <string name="code_logic_mode_loom">织造</string>
-    <string name="code_logic_badge_loom">多轮并行</string>
-    <string name="code_logic_loom_desc">多轮交织循环:对话与工具调用交替推进,支持多任务并行和中途改向</string>
-    <string name="code_logic_caps_loom">多轮工具协议 · 并行子任务 · 会话压缩</string>
-    <string name="code_logic_switched_loom">思考逻辑已切换为「织造」。原会话已保留,切回即可继续。</string>
-    <string name="code_logic_mode_courier">信使</string>
-    <string name="code_logic_badge_courier">调度并行</string>
-    <string name="code_logic_courier_desc">调度循环:指令排队或插队、工具并行执行、权限确认、子任务转交</string>
-    <string name="code_logic_caps_courier">指令排队 · 并行工具 · 权限确认 · 子任务转交</string>
-    <string name="code_logic_switched_courier">思考逻辑已切换为「信使」。原会话已保留,切回即可继续。</string>
-    <string name="code_logic_switched_deep_dive">思考逻辑已切换为「深潜」。原会话已保留,切回即可继续。</string>
-    <string name="code_logic_unknown_mode">/logic:%1$s 无法识别——可用 /logic:standard、/logic:loom、/logic:courier 或 /logic:deep_dive(别名:std、weave、express、deep)</string>
     <!-- v1.6 工作区浏览器（apex-kit-workspace）；v6 独立 Git 面板已于
          2026-10 移除（与浏览器内置 Git 页重复）-->
     <!-- 工作区选择（输入栏内选择器，2026-10）：真实文件夹 + 整个系统 -->
@@ -500,4 +476,6 @@
     <string name="minimal_state_collapsed">已收起</string>
     <string name="minimal_git_fmt">Git · %1$s</string>
     <string name="minimal_done_fmt">完成 · %1$s</string>
+    <!-- 2026-12：kit 三条思考线（标准 / 织造 / 信使）退役，/logic 命令只回指引 -->
+    <string name="code_logic_retired_notice">/logic:%1$s 不再可用——标准 / 织造 / 信使三条思考线已移除，当前只有经典 ReAct；要换推理内核请到「设置 → Coding 工位 → 推理内核」</string>
 </resources>

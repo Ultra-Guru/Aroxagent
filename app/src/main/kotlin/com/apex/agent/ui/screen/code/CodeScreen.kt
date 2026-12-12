@@ -44,7 +44,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,7 +75,6 @@ import com.apex.agent.ui.chatkit.QuestionCard
 import com.apex.agent.ui.chatkit.ToolRef
 import com.apex.agent.ui.chatkit.ToolkitChipsRow
 import com.apex.agent.ui.chatkit.ToolkitRingButton
-import com.apex.agent.core.code.standard.StandardLogicMode
 import com.apex.agent.core.code.stream.StreamEntry
 import com.apex.agent.core.code.stream.StreamToolCall
 import com.apex.agent.core.llm.EndpointResolver
@@ -232,9 +230,6 @@ fun CodeScreen(
             // 上下文用量圆环数据面（UsageUpdated 实时推进 + run 收尾/切区校准）
             contextUsedTokens = state.contextUsedTokens,
             contextMaxTokens = state.contextMaxTokens,
-            // v1.5 右上角思考逻辑切换（深潜 = 自研 / 标准 = 标准任务循环）
-            logicMode = state.logicMode,
-            onSwitchLogic = viewModel::setLogicMode,
             // v1.6 工作区浏览器（文件树/预览/Git/变更产物全屏页；页面内
             // 自带 Git 能力 —— 原 CallSplit 独立 Git 入口与其重复，已移除）
             onOpenWorkspaceBrowser = onOpenWorkspaceBrowser,
@@ -735,22 +730,11 @@ private fun WorkspaceBar(
     // 上下文用量圆环数据面（白弧按百分比填充）
     contextUsedTokens: Int = 0,
     contextMaxTokens: Int = 0,
-    logicMode: StandardLogicMode = StandardLogicMode.DEEP_DIVE,
-    onSwitchLogic: (StandardLogicMode) -> Boolean = { false },
     onOpenWorkspaceBrowser: () -> Unit = {},
     // 「小大脑」模型菜单插槽：顶栏右端空隙位常驻可见（用户反馈补齐 ——
     // 输入栏工具行的模型菜单位于横向滚动末位，小屏常被滚出屏外难发现）
     modelMenu: @Composable () -> Unit = {}
 ) {
-    // v1.5 切换被拒提示（运行中拒绝；2s 自清，行内告警形态）
-    var logicSwitchBlocked by remember { mutableStateOf(false) }
-    LaunchedEffect(logicSwitchBlocked) {
-        if (logicSwitchBlocked) {
-            delay(2000)
-            logicSwitchBlocked = false
-        }
-    }
-
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
@@ -759,18 +743,7 @@ private fun WorkspaceBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            // v1.5 思考逻辑切换（右上角：深潜 = 自研七档 / 标准 = 标准任务循环）
-            CodeLogicModeSelector(
-                current = logicMode,
-                onSwitchBlocked = logicSwitchBlocked,
-                onSelect = { mode ->
-                    val accepted = onSwitchLogic(mode)
-                    if (!accepted) logicSwitchBlocked = true
-                    accepted
-                }
-            )
-
-            Spacer(Modifier.width(4.dp))
+            // 2026-12：右上角思考逻辑切换器已随 kit 三线退役移除（内核切换在设置页）
 
             // ═══ v1.6 工作区浏览器（右上角：文件树/预览/变更产物全屏页）═══
             // FolderOpen 图标即「浏览工作区」；页面内右上角叉号返回 Coding

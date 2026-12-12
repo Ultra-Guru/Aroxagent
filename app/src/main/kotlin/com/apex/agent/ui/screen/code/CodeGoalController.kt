@@ -2,7 +2,6 @@ package com.apex.agent.ui.screen.code
 
 import androidx.lifecycle.viewModelScope
 import com.apex.agent.R
-import com.apex.agent.core.code.standard.StandardLogicMode
 import com.apex.agent.core.engine.AgentMode
 import com.apex.agent.core.engine.goal.GoalSpec
 import kotlinx.coroutines.flow.update
@@ -12,7 +11,7 @@ import kotlinx.coroutines.launch
 // S1 — GOAL 目标模式控制（CodeViewModel 的 internal 扩展，God-file 预算拆分）
 //
 // 组织方式同 CodeLongTaskCenterOps.kt / Agent 屏 AgentChatModeController.kt：
-// 依赖成员已开放 internal（goalCoordinator / dualLogicEngine /
+// 依赖成员已开放 internal（goalCoordinator /
 // settingsRepository / languageManager），调用点（VM init 的 setupGoalController、
 // setMode 尾部的 onEnterGoalMode、CodeScreen 的 startGoalModeGoal 等）零感知。
 //
@@ -79,7 +78,6 @@ internal fun CodeViewModel.dismissGoalSetup() {
  *    的「重启目标」即重建入口。
  */
 internal fun CodeViewModel.onEnterGoalMode() {
-    ensureDeepDiveLine()
     if (goalCoordinator.activeSpec() == null) {
         showGoalSetup(_uiState.value.inputDraft)
     }
@@ -128,7 +126,7 @@ internal fun CodeViewModel.startGoalModeGoal(result: GoalSetupResult) {
         )
     }
     goalCoordinator.startGoal(spec)
-    if (_uiState.value.mode != AgentMode.GOAL) setMode(AgentMode.GOAL) else ensureDeepDiveLine()
+    if (_uiState.value.mode != AgentMode.GOAL) setMode(AgentMode.GOAL)
     _uiState.update {
         it.copy(
             showGoalSetup = false,
@@ -160,7 +158,7 @@ internal fun CodeViewModel.stopActiveGoal() {
 internal fun CodeViewModel.resumeGoal() {
     val spec = goalCoordinator.state.value?.spec ?: return
     goalCoordinator.startGoal(spec)
-    if (_uiState.value.mode != AgentMode.GOAL) setMode(AgentMode.GOAL) else ensureDeepDiveLine()
+    if (_uiState.value.mode != AgentMode.GOAL) setMode(AgentMode.GOAL)
     appendSystemMessage(languageManager.getString(R.string.goal_restart_notice))
     if (!_uiState.value.isRunning && spec.initialPrompt.isNotBlank()) {
         sendMessage(spec.initialPrompt)
@@ -171,22 +169,3 @@ internal fun CodeViewModel.resumeGoal() {
 internal fun CodeViewModel.goalDefaultMaxRounds(): Int =
     settingsRepository.agentSettings.value.goalMaxRounds.coerceIn(1, MAX_ROUNDS_LIMIT)
 
-/**
- * 深潜线保障（切入 GOAL / 目标启动 / 重启共用）：
- * - 标准线在跑时不切——abort 会被路由到新激活线，旧 run 失控（与
- *   setLogicMode 的 isRunning 拒绝同口径）；已是深潜线时零开销直过；
- * - 持久化 + 新激活线同步当前模式/档位（与 setLogicMode 同口径，但不发
- *   系统消息——GOAL 切线是模式附属行为，状态卡已是足够反馈）。
- */
-private fun CodeViewModel.ensureDeepDiveLine() {
-    if (_uiState.value.isRunning) return
-    if (_uiState.value.logicMode == StandardLogicMode.DEEP_DIVE) return
-    val switched = dualLogicEngine?.switchLogic(StandardLogicMode.DEEP_DIVE) ?: true
-    if (!switched) return
-    settingsRepository.updateAgentSettings {
-        copy(codeThinkingLogic = StandardLogicMode.DEEP_DIVE.persistenceName)
-    }
-    _uiState.update { it.copy(logicMode = StandardLogicMode.DEEP_DIVE) }
-    dualLogicEngine?.updateMode(_uiState.value.mode)
-    dualLogicEngine?.updateThinkingLevel(_uiState.value.thinkingLevel)
-}
