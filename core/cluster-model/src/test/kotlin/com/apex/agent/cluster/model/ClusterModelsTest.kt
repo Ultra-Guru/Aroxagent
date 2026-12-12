@@ -1,5 +1,6 @@
 package com.apex.agent.cluster.model
 
+import com.apex.agent.cluster.stream.ClusterStreamEvent
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
