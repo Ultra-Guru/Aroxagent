@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Agent Cluster strings (English default) — isolated multi-agent workbench. Chinese lives in
+     values-zh/strings_cluster.xml; key sets and placeholders must mirror 1:1 (i18n-mirror gate). -->
+<resources>
+    <string name="cluster_title">Agent Cluster</string>
+    <string name="cluster_empty_state">No cluster task yet. Open settings to pick a team template and a device tier.</string>
+    <string name="cluster_open_settings">Cluster settings</string>
+    <string name="cluster_start_task">Start cluster</string>
+    <string name="cluster_goal_label">Goal</string>
+    <string name="cluster_goal_hint">What should the cluster deliver?</string>
+    <string name="cluster_acceptance_label">Acceptance (one per line)</string>
+    <string name="cluster_terminate">Terminate</string>
+    <string name="cluster_phase">Phase %1$s</string>
+    <string name="cluster_main_stream">Conclusions</string>
+    <string name="cluster_slots_title">Slots</string>
+    <string name="cluster_detail_title">Detail</string>
+    <string name="cluster_detail_hide">Hide detail</string>
+    <string name="cluster_final_title">Final answer</string>
+    <string name="cluster_answer_hint">Reply to the cluster…</string>
+    <string name="cluster_send">Send</string>
+    <string name="cluster_dismiss">Dismiss</string>
+    <string name="cluster_confirm_title">Cluster asks for confirmation</string>
+    <string name="cluster_confirm_allow">Allow</string>
+    <string name="cluster_confirm_deny">Deny</string>
+    <string name="cluster_unpin">Unpin</string>
+    <string name="cluster_settings_slots">Slot limit</string>
+    <string name="cluster_settings_backend">Default backend</string>
+    <string name="cluster_settings_backend_native">Native</string>
+    <string name="cluster_settings_backend_proot">PROot Ubuntu</string>
+    <string name="cluster_settings_pin_limit">Pinned tab limit</string>
+    <string name="cluster_settings_ticker_speed">Ticker speed</string>
+    <string name="cluster_settings_replay">Replay level</string>
+    <string name="cluster_settings_replay_structure">Structure (redacted)</string>
+    <string name="cluster_settings_replay_parameters">Parameters</string>
+    <string name="settings_summary_cluster">Slot limit, backend, pins, ticker, replay</string>
+</resources>

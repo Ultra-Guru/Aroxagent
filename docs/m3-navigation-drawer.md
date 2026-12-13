@@ -39,13 +39,15 @@
 
 | 分区 | 字符串键 | 目的地 |
 | --- | --- | --- |
-| 工作台 | `drawer_section_workbench` | Code · Templates · Playground · GlassLab |
+| 工作台 | `drawer_section_workbench` | Code · Cluster（Agent 集群，紧跟 Coding 之后的独立工作面）· Templates · Playground · GlassLab |
 | 能力 | `drawer_section_capabilities` | UbuntuEnv（终端）· Browser · HubCenter（工具聚合中心）· Memory |
 | 数据 | `drawer_section_data` | Usage · Storage |
 | 系统 | `drawer_section_system` | Permissions · Vault · Log · Diagnostics · Settings |
 | （不分组） | — | About：固定抽屉底部 |
 
-分组与筛选是纯函数（`ui/drawer/DrawerSections.kt`：`groupDrawerDestinations` / `filterDrawerSections`），单测 `DrawerSectionsTest` 锁死 15 项全覆盖、分区归属顺序与筛选语义。新增 `DrawerDestination` 时必须在分组表登记，否则抽屉不显示。
+分组与筛选是纯函数（`ui/drawer/DrawerSections.kt`：`groupDrawerDestinations` / `filterDrawerSections`），单测 `DrawerSectionsTest` 锁死 16 项全覆盖、分区归属顺序与筛选语义。新增 `DrawerDestination` 时必须在分组表登记，否则抽屉不显示。
+
+> 后续增补（Agent 集群）：UI-1 落地时为 15 个目的地；之后新增 `DrawerDestination.Cluster`（route `cluster`，字符串键 `drawer_cluster`，图标 `Groups`），按用户要求放在「工作台」分区、Coding 模式正下方，成为第 16 个抽屉目的地。它是与 Coding 模式隔离的独立页面（独立导航目的地 / 独立状态 / 独立存储，不与 Coding 共享 ViewModel 与流），见 [agent-cluster.md](agent-cluster.md)。宽屏导航栏的高频入口清单未变。
 
 ## 5. 自适应规则
 

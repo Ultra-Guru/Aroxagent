@@ -226,6 +226,8 @@ dependencies {
     implementation(project(":core:llm-adapter"))
     implementation(project(":core:tool-registry"))
     implementation(project(":core:logging"))
+    // Agent 集群：与 Coding 隔离的独立工作面（cluster-engine api 传递 model/cognition/tools）
+    implementation(project(":core:cluster-engine"))
     implementation(project(":platform:privilege"))
     implementation(project(":platform:terminal"))
     // P83: Terminal UI 直接消费 TerminalRenderSnapshot/RenderCell（styled grid 渲染）。
