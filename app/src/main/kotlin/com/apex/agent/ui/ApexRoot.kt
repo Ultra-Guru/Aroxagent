@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Hub
@@ -99,6 +100,7 @@ import com.apex.agent.ui.screen.vault.VaultScreen
 import com.apex.agent.update.UpdateCenter
 import com.apex.agent.service.StartupWatchdog
 import com.apex.agent.ui.screen.code.WorkspaceBrowserHost
+import com.apex.agent.ui.screen.cluster.ClusterScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -116,6 +118,9 @@ sealed class DrawerDestination(
 ) {
     // Coding 模式：本软件的唯一核心工作面（独立引擎实例 + 工作区 + code_* 工具集）。
     data object Code : DrawerDestination("code", R.string.drawer_code, Icons.Default.Code)
+    // Agent 集群：与 Coding 模式隔离的独立工作面（独立导航目的地 / 独立状态 /
+    // 独立存储，不与 Coding 共享 ViewModel 与流）—— 抽屉里紧跟 Coding 模式之后。
+    data object Cluster : DrawerDestination("cluster", R.string.drawer_cluster, Icons.Default.Groups)
     // #197 模板工坊：Agent/Coding 双层模板 + Agent 角色详细设置的独立页面入口。
     data object Templates : DrawerDestination("templates", R.string.drawer_templates, Icons.AutoMirrored.Filled.ListAlt)
     // T97 Ubuntu 大重构：控制台 UI 退役（Ubuntu 归 Agent 全权掌控），本目的地
@@ -432,6 +437,11 @@ fun ApexRoot() {
                                         onOpenSettings = { navStack.push(DrawerDestination.Settings) },
                                         // v1.6 工作区浏览器：右上角文件图标压栈进入
                                         onOpenWorkspaceBrowser = { navStack.push(DrawerDestination.WorkspaceBrowser) }
+                                    )
+                                    // Agent 集群：独立页面，自身状态由 ClusterRuntime 承载；
+                                    // 集群设置走设置页（压栈语义，返回回集群页）
+                                    DrawerDestination.Cluster -> ClusterScreen(
+                                        onOpenSettings = { navStack.push(DrawerDestination.Settings) }
                                     )
                                     DrawerDestination.WorkspaceBrowser -> WorkspaceBrowserHost(
                                         viewModel = hiltViewModel(),

@@ -12,7 +12,7 @@ import org.junit.Test
  * [filterDrawerSections] 不依赖 Compose，直接在 JVM 上断言。
  *
  * 锁死四条语义：
- *  1. 分组表恰好覆盖 15 个抽屉目的地、无重复、「关于」不在其中（固定底部）；
+ *  1. 分组表恰好覆盖 16 个抽屉目的地、无重复、「关于」不在其中（固定底部）；
  *  2. 分区归属与展示顺序固定（新增目的地必须显式登记到某个分区）；
  *  3. 筛选 = 忽略大小写的名称子串匹配，空查询不过滤，空分区隐藏，顺序不变；
  *  4. 宽屏导航栏的目的地都是分组表成员（两处入口指向同一批一级页面）。
@@ -22,6 +22,7 @@ class DrawerSectionsTest {
     /** 英文标签表（与 values/strings_core.xml 的 drawer_* 条目同文）。 */
     private val enLabels: Map<DrawerDestination, String> = mapOf(
         DrawerDestination.Code to "Code",
+        DrawerDestination.Cluster to "Agent Cluster",
         DrawerDestination.Templates to "Template Studio",
         DrawerDestination.Playground to "Playground",
         DrawerDestination.GlassLab to "Glass Lab",
@@ -41,6 +42,7 @@ class DrawerSectionsTest {
     /** 中文标签表（与 values-zh/strings_core.xml 同文）。 */
     private val zhLabels: Map<DrawerDestination, String> = mapOf(
         DrawerDestination.Code to "代码",
+        DrawerDestination.Cluster to "Agent 集群",
         DrawerDestination.Templates to "模板工坊",
         DrawerDestination.Playground to "游乐场",
         DrawerDestination.GlassLab to "玻璃实验室",
@@ -61,9 +63,9 @@ class DrawerSectionsTest {
     private val zh: (DrawerDestination) -> String = { zhLabels.getValue(it) }
 
     @Test
-    fun `分组表恰好覆盖 15 个目的地且无重复`() {
+    fun `分组表恰好覆盖 16 个目的地且无重复`() {
         val flat = groupDrawerDestinations().flatMap { it.items }
-        assertEquals(15, flat.size)
+        assertEquals(16, flat.size)
         assertEquals(flat.size, flat.toSet().size)
         assertEquals(flat, ALL_DRAWER_DESTINATIONS)
         // 关于固定在抽屉底部，不参与分组
@@ -89,6 +91,7 @@ class DrawerSectionsTest {
         assertEquals(
             listOf(
                 DrawerDestination.Code,
+                DrawerDestination.Cluster,
                 DrawerDestination.Templates,
                 DrawerDestination.Playground,
                 DrawerDestination.GlassLab
@@ -151,6 +154,7 @@ class DrawerSectionsTest {
     fun `过滤后空分区隐藏且保持分区与项内顺序`() {
         val result = filterDrawerSections("s", en)
         // Browser 含 s：能力分区保留（只留命中项）；分区顺序与分组表一致
+        // Agent Cluster 含 s：随分组顺序排在 Templates / GlassLab 之前
         assertEquals(
             listOf(
                 DrawerSection.WORKBENCH,
@@ -160,7 +164,10 @@ class DrawerSectionsTest {
             ),
             result.map { it.section }
         )
-        assertEquals(listOf(DrawerDestination.Templates, DrawerDestination.GlassLab), result[0].items)
+        assertEquals(
+            listOf(DrawerDestination.Cluster, DrawerDestination.Templates, DrawerDestination.GlassLab),
+            result[0].items
+        )
         assertEquals(listOf(DrawerDestination.Browser), result[1].items)
         assertEquals(listOf(DrawerDestination.Usage, DrawerDestination.Storage), result[2].items)
         assertEquals(

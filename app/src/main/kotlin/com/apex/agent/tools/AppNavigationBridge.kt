@@ -68,7 +68,9 @@ class AppNavigationBridge @Inject constructor() {
         val KNOWN_ROUTES: Set<String> = setOf(
             "code", "settings", "diagnostics", "market", "terminal", "browser",
             "storage", "usage", "vault", "log", "tasks", "memory",
-            "permissions", "templates", "about", "playground", "glasslab"
+            "permissions", "templates", "about", "playground", "glasslab",
+            // Agent 集群独立工作面：任务完成通知点击直达集群页（与 code 同款语义）
+            "cluster"
         )
     }
 }

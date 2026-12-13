@@ -95,6 +95,17 @@ class NavigationBackStackTest {
     }
 
     @Test
+    fun `集群 route 往返落到集群页`() {
+        // Agent 集群是独立一级目的地：route 串经 Saver 往返后必须回到集群页本身，
+        // 而不是被未知 route 兜底抹回 Coding
+        val stack = NavigationBackStack(DrawerDestination.Cluster)
+        val saved = with(AllowAll) { NavigationBackStack.Saver.run { save(stack) } }
+        val restored = NavigationBackStack.Saver.restore(saved!!)!!
+        assertEquals(DrawerDestination.Cluster, restored.current)
+        assertEquals(DrawerDestination.Cluster, destinationFromRoute("cluster"))
+    }
+
+    @Test
     fun `老 skill route 落到聚合中心`() {
         // Agent 模式移除后 skill 老路由曾被上游兜底 Code；本分支重新映射到
         // 工具聚合中心（HubCenter）—— 老用户停在 Skill 页不落空且直达聚合。
