@@ -46,7 +46,9 @@ object SkillMdParser {
         if (body.isBlank()) throw Invalid("SKILL.md 正文为空")
         val manifest = SkillManifest(
             id = id,
-            name = rawName.replaceFirstChar { it.uppercaseChar() },
+            // 展示名保留标准目录名的原样小写（与 frontmatter / 目录名一致）；
+            // 只有清单 id 走 PascalCase 规范化（本仓 id 规则）。
+            name = rawName,
             version = frontmatter["version"]?.trim().orEmpty().ifBlank { "1.0.0" },
             description = description,
             author = frontmatter["author"]?.trim().orEmpty(),
