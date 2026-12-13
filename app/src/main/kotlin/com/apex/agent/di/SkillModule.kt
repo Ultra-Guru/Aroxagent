@@ -12,6 +12,8 @@ import com.apex.agent.core.tools.skill.SkillDirectoryWatcher
 import com.apex.agent.core.tools.skill.SkillHotReloadLogLevel
 import com.apex.agent.core.tools.skill.SkillMenuProvider
 import com.apex.agent.core.tools.skill.SkillRegistry
+import com.apex.agent.core.tools.skill.SkillMdParser
+import com.apex.agent.core.tools.skill.SkillManifest
 import com.apex.agent.core.tools.connector.ConnectorRegistry
 import com.apex.agent.plugin.host.PluginManager
 import com.apex.agent.ui.component.SlashMenuProvider
@@ -150,6 +152,27 @@ object SkillModule {
                         stream.readBytes().toString(Charsets.UTF_8)
                     }
                 }
+                // Agent Skills 开放标准：skills/<目录>/SKILL.md（YAML frontmatter
+                // name/description + Markdown 正文）。Google Android CLI、Claude Code、
+                // Codex 都按这个格式分发技能；同一个文件在本仓与它们之间通用。
+                // 解析失败只记日志、不阻断启动（与单条 JSON 损坏同语义）。
+                val skillMdJsons = context.assets.list("skills")
+                    ?.filter { SkillMdParser.isStandardDirectoryName(it) }
+                    ?.sorted()
+                    .orEmpty()
+                    .mapNotNull { dir ->
+                        runCatching {
+                            val md = context.assets.open("skills/$dir/SKILL.md").use { stream ->
+                                stream.readBytes().toString(Charsets.UTF_8)
+                            }
+                            SkillMdParser.parse(md, dir)
+                        }.onFailure {
+                            AppLogger.instance.warn(
+                                LogCategory.PLUGIN, "SkillModule",
+                                "内置 SKILL.md 解析失败（跳过）：$dir — ${it.message}"
+                            )
+                        }.getOrNull()
+                    }
                 // 热更 overlay：数据层快照重放（无热更内容时为空集/空表，零影响）。
                 // store 读取入口自带「APK 追平退役」——重装新版 APK 后旧热更
                 // 内容自动让位给随包 assets。
@@ -164,15 +187,16 @@ object SkillModule {
                 // 白名单并入热更 id：热更新增的技能同样受「不可卸载的内置」保护，
                 // 不被旧 APK 的 assets 快照误清理。
                 val bundledIds = assetNames.map { it.removeSuffix(".json") }.toSet() +
+                    skillMdJsons.map { it.manifest.id } +
                     hotStore.activeSkillIds()
                 val pruned = registry.pruneStaleBundled(bundledIds)
                 // assets 先、热更后：同 id 时热更版本 ≥ assets（数据层累积快照），
                 // installBundled 的版本比较保证热更升级胜出
-                val added = registry.installBundled(manifestJsons + hotManifests)
+                val added = registry.installBundled(manifestJsons + skillMdJsons.map { it.manifestJson } + hotManifests)
                     .getOrDefault(0)
                 AppLogger.instance.info(
                     LogCategory.PLUGIN, "SkillModule",
-                    "内置技能释放完成：assets 共 ${manifestJsons.size} 个" +
+                    "内置技能释放完成：assets 共 ${manifestJsons.size + skillMdJsons.size} 个" +
                         (if (hotManifests.isNotEmpty()) " + 热更 ${hotManifests.size} 个" else "") +
                         "，本次新增 $added 个" +
                         (if (pruned > 0) "，内置瘦身清理 $pruned 个（已迁官方仓库）" else "")
