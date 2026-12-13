@@ -155,7 +155,7 @@ class MarketLedger(private val file: File) {
     private fun writeUnlocked(entries: List<Entry>) {
         runCatching {
             file.parentFile?.mkdirs()
-            val body = json.encodeToString(LedgerFile(entries))
+            val body = json.encodeToString(LedgerFile.serializer(), LedgerFile(entries)))
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(body)
             if (!tmp.renameTo(file)) {
