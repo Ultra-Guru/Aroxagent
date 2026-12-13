@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Subject
 import androidx.compose.material.icons.outlined.Cloud
@@ -152,6 +153,14 @@ object SettingsPages {
             icon = Icons.Outlined.TrackChanges,
             keywords = listOf("目标", "验收", "goal", "轮次"),
             sectionIds = listOf("verifier", "maxRounds"),
+            scope = Scope.GLOBAL, effective = Effective.NEXT_RUN
+        ),
+        SettingsPage(
+            id = "agent.cluster", groupId = "agent",
+            titleRes = R.string.settings_nav_cluster, summaryRes = R.string.settings_summary_cluster,
+            icon = Icons.Outlined.Groups,
+            keywords = listOf("集群", "多代理", "cluster", "槽位", "ticker"),
+            sectionIds = listOf("clusterTeam", "clusterTicker"),
             scope = Scope.GLOBAL, effective = Effective.NEXT_RUN
         ),
         SettingsPage(

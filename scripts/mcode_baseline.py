@@ -40,6 +40,7 @@ SET_LITERAL = re.compile(r'setOf\((.*?)\n\s*\)', re.S)
 # 工具 id → 能力域（README 工具全景表的分组规则；按序首匹配）。
 # 浏览器自动化 / 记忆 / 插件工具不在这份静态扫描范围内（见 unscoped_note）。
 TOOL_DOMAIN_RULES: tuple[tuple[str, str], ...] = (
+    ("Agent 集群", r"^Cluster"),
     ("兼容别名", r"^(__LEGACY_ALIAS__)$"),
     ("浏览器自动化", r"^Browser"),
     ("记忆", r"^Memory"),
@@ -141,6 +142,11 @@ def build() -> dict:
         "core_tool_count": count_set_literal(tier_source, "CORE_TOOL_IDS"),
         "legacy_alias_count": count_set_literal(tier_source, "LEGACY_ALIAS_IDS"),
         "tool_id_count": count_tool_ids(),
+        # Agent 集群工具族：静态扫描到的 Cluster* id 数，及其落进 CORE 常驻集的个数（恒 0）
+        "cluster_tool_count": sum(1 for i in static_tool_ids() if i.startswith("Cluster")),
+        "cluster_core_tool_count": sum(
+            1 for i in static_tool_ids() if i.startswith("Cluster") and '"' + i + '"' in tier_source
+        ),
         "jvm_test_count": sum(count_tests(r) for r in TEST_ROOTS),
         "workflow_count": len(list((ROOT / ".github/workflows").glob("*.yml"))),
         "kernel_contract_version": contract.group(1) if contract else None,

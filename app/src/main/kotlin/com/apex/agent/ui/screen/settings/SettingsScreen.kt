@@ -471,6 +471,7 @@ private fun SettingsPageRouter(
             AgentHooksSectionBlock(viewModel)
         }
         "agent.goal" -> SettingsLeafColumn { GoalSettingsSection(agent, onAgent) }
+        "agent.cluster" -> SettingsLeafColumn { ClusterSettingsSection() }
         // ═══ appearance:外观与交互(interface/appearance 一拆四)═══
         "appearance.theme" -> SettingsLeafColumn {
             AppearanceSection(agent, onAgent)
