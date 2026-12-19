@@ -2,9 +2,11 @@ package com.arox.agent.core.tools.marketplace
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -155,5 +157,108 @@ class MarketLedgerTest {
         // 同输入同摘要，不同输入不同摘要
         assertEquals(MarketLedger.sha256("abc"), MarketLedger.sha256("abc"))
         assertTrue(MarketLedger.sha256("abc") != MarketLedger.sha256("abd"))
+    }
+
+    // ═══ 指纹口径标记 ═══
+
+    @Test
+    fun `record stamps the unified hash scheme and legacy files read as legacy`() {
+        val ledger = ledger()
+        val entry = ledger.record(MarketLedger.KIND_SKILL, "s", "manifest", "h", now = 1L)
+
+        assertEquals(MarketLedger.HASH_SCHEME_UNIFIED, entry.hashScheme)
+        assertEquals(
+            MarketLedger.HASH_SCHEME_UNIFIED,
+            ledger().find(MarketLedger.KIND_SKILL, "s")!!.hashScheme
+        )
+
+        // 首批账本文件没有 hashScheme 字段（Skill 指纹取安装原文）：缺字段按初版读入
+        val file = File(tmp.root, "market/market.lock")
+        file.writeText(
+            """{"schema":"apex-market-lock-v1","entries":""" +
+                """[{"key":"skill:s","kind":"skill","id":"s","source":"manifest","origin":"","version":"",""" +
+                """"contentHash":"h","installedAt":1,"updatedAt":1,"reinstallCount":0}]}"""
+        )
+        assertEquals(
+            MarketLedger.HASH_SCHEME_LEGACY,
+            MarketLedger(file).find(MarketLedger.KIND_SKILL, "s")!!.hashScheme
+        )
+    }
+
+    @Test
+    fun `reinstall upgrades a legacy entry to the unified hash scheme`() {
+        val ledger = ledger()
+        ledger.record(
+            MarketLedger.KIND_SKILL, "s", "manifest", "raw-hash", now = 1L,
+            hashScheme = MarketLedger.HASH_SCHEME_LEGACY
+        )
+
+        val upgraded = ledger.record(MarketLedger.KIND_SKILL, "s", "manifest", "unified-hash", now = 2L)
+
+        assertEquals(MarketLedger.HASH_SCHEME_UNIFIED, upgraded.hashScheme)
+        assertEquals("首次安装时刻保留", 1L, upgraded.installedAt)
+        assertEquals(1, upgraded.reinstallCount)
+    }
+
+    // ═══ 对账安全网 ═══
+
+    @Test
+    fun `reconcile removes orphaned entries and keeps installed ones`() {
+        val ledger = ledger()
+        ledger.record(MarketLedger.KIND_SKILL, "kept", "manifest", "h", now = 1L)
+        ledger.record(MarketLedger.KIND_SKILL, "gone", "manifest", "h", now = 1L)
+        ledger.record(MarketLedger.KIND_MCP, "mcp-kept", "manual", "h", now = 1L)
+        ledger.record(MarketLedger.KIND_CONNECTOR, "connector-gone", "manual", "h", now = 1L)
+
+        val orphans = ledger.reconcile { _, id -> id == "kept" || id == "mcp-kept" }
+
+        assertEquals(
+            listOf("connector:connector-gone", "skill:gone"),
+            orphans.map { it.key }
+        )
+        assertEquals(
+            listOf("mcp:mcp-kept", "skill:kept"),
+            ledger().entries().map { it.key }
+        )
+    }
+
+    @Test
+    fun `reconcile on an empty ledger is a no-op`() {
+        assertTrue(ledger().reconcile { _, _ -> false }.isEmpty())
+        assertFalse("空账本不得凭空落盘", File(tmp.root, "market/market.lock").exists())
+    }
+
+    @Test
+    fun `reconcile does not touch the file when nothing is orphaned`() {
+        val ledger = ledger()
+        ledger.record(MarketLedger.KIND_SKILL, "s", "manifest", "h", now = 1L)
+        val before = File(tmp.root, "market/market.lock").readText()
+
+        assertTrue(ledger.reconcile { _, _ -> true }.isEmpty())
+        assertEquals(before, File(tmp.root, "market/market.lock").readText())
+    }
+
+    @Test
+    fun `reconcile aborts without writing when a predicate throws`() {
+        val ledger = ledger()
+        ledger.record(MarketLedger.KIND_SKILL, "s", "manifest", "h", now = 1L)
+        ledger.record(MarketLedger.KIND_SKILL, "t", "manifest", "h", now = 1L)
+        val before = File(tmp.root, "market/market.lock").readText()
+        var judged = 0
+        // s 先被判为「未安装」（孤儿候选），t 的谓词抛异常：必须整次作废，而不是删掉 s 就落盘
+        val probe: (String, String) -> Boolean = { _, id ->
+            judged += 1
+            if (id == "t") throw IllegalStateException("registry unavailable") else false
+        }
+
+        try {
+            ledger.reconcile(probe)
+            fail("谓词抛异常时对账必须作废")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry unavailable", e.message)
+        }
+
+        assertEquals(2, judged)
+        assertEquals(before, File(tmp.root, "market/market.lock").readText())
     }
 }

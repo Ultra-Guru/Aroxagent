@@ -4,6 +4,7 @@ import com.arox.agent.core.tools.builtin.SkillInstallTool
 import com.arox.agent.core.tools.connector.ConnectorDef
 import com.arox.agent.core.tools.connector.ConnectorRegistry
 import com.arox.agent.core.tools.marketplace.ClawHubSource
+import com.arox.agent.core.tools.marketplace.MarketContentHash
 import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.GithubMcpSource
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
@@ -13,6 +14,7 @@ import com.arox.agent.core.tools.mcp.McpManager
 import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.skill.SafeZipExtractor
 import com.arox.agent.core.tools.skill.SkillActivationStore
+import com.arox.agent.core.tools.skill.SkillManifest
 import com.arox.agent.core.tools.skill.SkillRegistry
 import com.arox.agent.github.GithubTokenManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -149,7 +151,7 @@ class MarketInstallManager @Inject constructor(
                 }
             }
             skillRegistry.install(content).map { manifest ->
-                ledgerSkill(manifest.id, manifest.version, "manifest", content)
+                ledgerSkill(manifest, "manifest")
                 // 安装即装备：用户从市场装技能的意图就是要用；不激活的话
                 // 渐进披露目录里只是多一行摘要，方法论仍是「未装载」。
                 skillActivation.activate(manifest.id)
@@ -278,12 +280,9 @@ class MarketInstallManager @Inject constructor(
                         tmp.writeBytes(bytes)
                         skillRegistry.installFromZip(tmp).fold(
                             onSuccess = {
-                                // ZIP 没有单一安装文本：指纹取清单的稳定字段（不用 data class 的
-                                // toString —— 字段增减会让同一份包的指纹漂移）。
-                                ledgerSkill(
-                                    it.id, it.version, "zip",
-                                    "${it.id}|${it.version}|${it.name}|${it.description}"
-                                )
+                                // 指纹与 JSON 路径同口径（注册表内 manifest 的规范文本，
+                                // 见 MarketContentHash）：ZIP 安装后同样可从注册表现状复算。
+                                ledgerSkill(it, "zip")
                                 "已安装 Skill：${it.name}（${it.id}，来自本地 ZIP）"
                             },
                             onFailure = { throw it }
@@ -1007,7 +1006,7 @@ class MarketInstallManager @Inject constructor(
                 kind = MarketLedger.KIND_MCP,
                 id = config.name,
                 source = "manual",
-                contentHash = MarketLedger.sha256(config.name + "|" + config.url + "|" + config.transport.name)
+                contentHash = MarketContentHash.mcp(config.name, config.url, config.transport.name)
             )
             "已添加 MCP 服务器：${config.name}"
         }
@@ -1020,20 +1019,24 @@ class MarketInstallManager @Inject constructor(
                 kind = MarketLedger.KIND_CONNECTOR,
                 id = def.id,
                 source = "manual",
-                contentHash = MarketLedger.sha256(def.id + "|" + def.type + "|" + def.endpoint)
+                contentHash = MarketContentHash.connector(def.id, def.type, def.endpoint)
             )
             "已添加连接器：${def.name}"
         }
     }
 
-    /** 技能安装入账（市场各安装路径共用的收口点）。 */
-    private fun ledgerSkill(id: String, version: String, source: String, content: String) {
+    /**
+     * 技能安装入账（市场各安装路径共用的收口点）。指纹 = 注册表内 manifest 的规范
+     * 文本（MarketContentHash.skill）：入账与已装清单校验同一函数，两侧不会漂移。
+     * 卸载出账不在这里 —— 走 MarketLedgerSync 漏斗。
+     */
+    private fun ledgerSkill(manifest: SkillManifest, source: String) {
         marketLedger.record(
             kind = MarketLedger.KIND_SKILL,
-            id = id,
+            id = manifest.id,
             source = source,
-            contentHash = MarketLedger.sha256(content),
-            version = version
+            contentHash = MarketContentHash.skill(manifest),
+            version = manifest.version
         )
     }
 

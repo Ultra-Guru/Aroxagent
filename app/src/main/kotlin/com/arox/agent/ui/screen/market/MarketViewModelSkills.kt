@@ -51,7 +51,8 @@ fun MarketViewModel.uninstallSkill(skillId: String) {
             message(languageManager.getString(R.string.market_skill_bundled_uninstall_blocked_hint))
             return@launch
         }
-        val ok = skillRegistry.uninstall(skillId)
+        // 账本同步漏斗：注册表移除成功才删 market.lock 条目（失败 / 内置拦截时条目保留）
+        val ok = ledgerSync.uninstallSkill(skillId)
         message(
             if (ok) {
                 languageManager.getString(R.string.market_skill_uninstalled).format(skillId)

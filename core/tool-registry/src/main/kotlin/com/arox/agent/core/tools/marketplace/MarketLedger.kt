@@ -27,8 +27,8 @@ import kotlinx.serialization.json.Json
  *
  * ## 指纹
  *
- * [sha256] 对安装内容求摘要。调用方决定把什么算作「内容」（manifest 文本、
- * 配置的稳定字段）。摘要只用于比对，不验证来源可信度。
+ * [sha256] 对安装内容求摘要。口径集中在 [MarketContentHash]：安装入账与已装清单
+ * 校验调用同一个函数，两侧不会各算各的。摘要只用于比对，不验证来源可信度。
  *
  * ## 文件纪律
  *
@@ -61,7 +61,12 @@ class MarketLedger(private val file: File) {
         /** 最近一次安装或覆盖的时刻（epoch ms）。 */
         val updatedAt: Long,
         /** 同一来源同一内容被重复安装的次数（不含首次）。 */
-        val reinstallCount: Int = 0
+        val reinstallCount: Int = 0,
+        /**
+         * 内容指纹口径：0 = 初版（Skill 取安装原文，注册表侧无法复算，不参与漂移判定）；
+         * 1 = 统一口径（[MarketContentHash]）。旧文件缺此字段按 0 读入，重装后自动升级。
+         */
+        val hashScheme: Int = 0
     )
 
     /** 校验发现的一条漂移。 */
@@ -89,7 +94,8 @@ class MarketLedger(private val file: File) {
         contentHash: String,
         origin: String = "",
         version: String = "",
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        hashScheme: Int = HASH_SCHEME_UNIFIED
     ): Entry = synchronized(lock) {
         val list = readUnlocked().toMutableList()
         val key = keyOf(kind, id)
@@ -105,7 +111,8 @@ class MarketLedger(private val file: File) {
             contentHash = contentHash,
             installedAt = old?.installedAt ?: now,
             updatedAt = now,
-            reinstallCount = if (old != null) old.reinstallCount + 1 else 0
+            reinstallCount = if (old != null) old.reinstallCount + 1 else 0,
+            hashScheme = hashScheme
         )
         if (previous >= 0) list[previous] = entry else list += entry
         list.sortBy { it.key }
@@ -113,7 +120,7 @@ class MarketLedger(private val file: File) {
         entry
     }
 
-    /** 移除一条记录（卸载时调用）。 */
+    /** 移除一条记录（卸载时调用，须经 [MarketLedgerSync] 漏斗：注册表移除成功才轮到这里）。 */
     fun remove(kind: String, id: String): Entry? = synchronized(lock) {
         val list = readUnlocked()
         val index = list.indexOfFirst { it.key == keyOf(kind, id) }
@@ -124,6 +131,25 @@ class MarketLedger(private val file: File) {
     }
 
     /**
+     * 对账安全网：移除注册表里已经不存在的孤儿条目。
+     *
+     * 卸载走了市场之外的路径（扩展 / 插件管理器、Agent 工具、文件被直接删掉）时
+     * 账本不会同步，本方法按 [isInstalled] 把这类条目清出去。谓词先判完全部条目
+     * 再落盘：任一谓词抛异常则整次对账作废（不写盘、不删条目）。
+     *
+     * @param isInstalled `类型, id` 是否仍在注册表；调用方对不认识的类型应返回 true
+     *   （不懂的类型不删）。
+     * @return 被移除的孤儿条目（无孤儿时为空表，且不写盘）。
+     */
+    fun reconcile(isInstalled: (kind: String, id: String) -> Boolean): List<Entry> = synchronized(lock) {
+        val list = readUnlocked()
+        val (kept, orphans) = list.partition { isInstalled(it.kind, it.id) }
+        if (orphans.isEmpty()) return@synchronized emptyList()
+        writeUnlocked(kept)
+        orphans
+    }
+
+    /**
      * 校验一组制品的当前内容指纹是否与账本一致。
      *
      * @param actual `类型:id` 到当前指纹的映射；不在其中的账本条目视为「未提供」，
@@ -131,7 +157,7 @@ class MarketLedger(private val file: File) {
      */
     fun verify(actual: Map<String, String>): List<Drift> = entries().mapNotNull { entry ->
         val current = actual[entry.key] ?: return@mapNotNull null
-        if (current.equals(entry.contentHash, ignoreCase = true)) null
+        if (matches(entry, current)) null
         else Drift(entry.key, entry.contentHash, current)
     }
 
@@ -185,6 +211,16 @@ class MarketLedger(private val file: File) {
         const val KIND_SKILL = "skill"
         const val KIND_MCP = "mcp"
         const val KIND_CONNECTOR = "connector"
+
+        /** 指纹口径：初版（Skill 取安装原文，注册表侧无法复算）。 */
+        const val HASH_SCHEME_LEGACY = 0
+
+        /** 指纹口径：统一口径（[MarketContentHash]，安装与校验同一函数）。 */
+        const val HASH_SCHEME_UNIFIED = 1
+
+        /** 指纹比对（[verify] 与已装清单投影共用口径）：忽略大小写。 */
+        fun matches(entry: Entry, currentHash: String): Boolean =
+            currentHash.equals(entry.contentHash, ignoreCase = true)
 
         /** SHA-256 十六进制摘要（小写）；输入为空时返回空串。 */
         fun sha256(content: String): String {
