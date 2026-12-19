@@ -445,7 +445,7 @@ class MarketLedgerSyncTest {
     fun `failed registry add leaves no ledger entry`() = runTest {
         val ledger = ledger()
 
-        val result = sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+        val result = sync(FakePorts()).installMcp<Unit>(server, MarketLedger.SOURCE_MANUAL) {
             Result.failure(IllegalStateException("save failed"))
         }
 
@@ -458,7 +458,7 @@ class MarketLedgerSyncTest {
         val ledger = ledger()
 
         try {
-            sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+            sync(FakePorts()).installMcp<Unit>(server, MarketLedger.SOURCE_MANUAL) {
                 throw IllegalStateException("registry locked")
             }
             fail("注册表抛异常必须原样上抛")
@@ -474,7 +474,7 @@ class MarketLedgerSyncTest {
         val ledger = ledger()
 
         try {
-            sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+            sync(FakePorts()).installMcp<Unit>(server, MarketLedger.SOURCE_MANUAL) {
                 throw CancellationException("cancelled")
             }
             fail("取消必须上抛，不得被吞")
@@ -534,7 +534,7 @@ class MarketLedgerSyncTest {
         }
         clock = 9_000L
 
-        val result = funnel.reinstallMcp(server.copy(url = "https://edited.example")) {
+        val result = funnel.reinstallMcp<Unit>(server.copy(url = "https://edited.example")) {
             Result.failure(IllegalStateException("save failed"))
         }
 
@@ -577,7 +577,7 @@ class MarketLedgerSyncTest {
         )
         assertEquals(3_000L, entry.installedAt)
 
-        val failed = sync(FakePorts()).installConnector(def.copy(id = "notion"), MarketLedger.SOURCE_MANUAL) {
+        val failed = sync(FakePorts()).installConnector<Unit>(def.copy(id = "notion"), MarketLedger.SOURCE_MANUAL) {
             Result.failure(IllegalStateException("disk full"))
         }
         assertTrue(failed.isFailure)
