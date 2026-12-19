@@ -8,6 +8,7 @@ import com.arox.agent.core.tools.ToolUsageTracker
 import com.arox.agent.core.tools.connector.ConnectorDef
 import com.arox.agent.core.tools.connector.ConnectorRegistry
 import com.arox.agent.core.tools.marketplace.ClawHubSource
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.mcp.McpConfigImport
@@ -421,8 +422,10 @@ class MarketViewModel @Inject constructor(
     fun addConnector(id: String, name: String, type: String, endpoint: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val trimmedId = id.trim()
-            connectorRegistry.add(
-                ConnectorDef(id = trimmedId, name = name.trim(), type = type, endpoint = endpoint.trim())
+            // 安装漏斗：注册表写入成功才记 market.lock（来源 manual）
+            installManager.addConnector(
+                ConnectorDef(id = trimmedId, name = name.trim(), type = type, endpoint = endpoint.trim()),
+                source = MarketLedger.SOURCE_MANUAL
             ).fold(
                 onSuccess = {
                     message(languageManager.getString(R.string.market_connector_added).format(trimmedId))

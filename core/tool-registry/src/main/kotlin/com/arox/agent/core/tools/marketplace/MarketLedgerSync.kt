@@ -9,8 +9,10 @@ import kotlinx.coroutines.CancellationException
  * # MarketLedgerSync —— 账本同步漏斗（每种制品一条）
  *
  * 注册表是事实源，账本（[MarketLedger]）只是共同索引；本类是两者之间唯一的接线口，
- * 市场页的删除 / 对账 / 已装清单都走它，账本调用不散落到调用点：
+ * 市场页的安装入账 / 删除出账 / 对账 / 已装清单都走它，账本调用不散落到调用点：
  *
+ * - **安装入账**（[installMcp] / [reinstallMcp] / [installConnector] / [recordSkillInstall]）：
+ *   注册表写入成功才记账；注册表返回 failure 或抛异常时账本绝不多出条目。
  * - **卸载同步**：先调注册表移除，成功之后才删账本条目。注册表移除失败（返回
  *   false 或抛异常）时条目保留 —— 账本里「有」而注册表里「没有」只是暂时的，
  *   交给对账收尾；反过来「注册表里有、账本里没有」才是真的丢单。
@@ -20,13 +22,15 @@ import kotlinx.coroutines.CancellationException
  *   账本里多出来的条目（注册表已无）不会出现在投影里。
  *
  * 注册表依赖经 [Ports] 注入：宿主接真注册表，测试手写 fake（仓库无 mock 框架）。
- * 纯 JVM：不碰 Android，日志经 [log] 回调外送。
+ * 纯 JVM：不碰 Android，日志经 [log] 回调外送，入账时刻经 [now] 注入（测试用假钟）。
  */
 class MarketLedgerSync(
     private val ledger: MarketLedger,
     private val ports: Ports,
     /** 留痕出口（异常折叠为消息，不向上抛）；缺省静默。 */
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /** 入账时刻（epoch ms）；测试注入假钟，不依赖墙钟。 */
+    private val now: () -> Long = System::currentTimeMillis
 ) {
 
     /** 三张注册表的端口（SkillRegistry / McpManager / ConnectorRegistry 的最小切面）。 */
@@ -58,6 +62,83 @@ class MarketLedgerSync(
         val installedAt: Long,
         val drift: Boolean
     )
+
+    // ═══ 安装入账漏斗：注册表写入成功才入账 ═══
+
+    /**
+     * MCP 安装漏斗：[add] 写注册表，**成功才入账**（来源 / 坐标 / 版本 / 内容指纹）。
+     * 注册表返回 failure 或抛异常（含取消）时账本绝不多出条目 —— 入账只发生在
+     * [add] 的成功分支里。结果原样透传，成功文案由调用方拼。
+     *
+     * @param source 来源（[MarketLedger] 的 SOURCE_ 词表）；[origin] 来源坐标（目录条目 / 仓库）。
+     */
+    suspend fun <T> installMcp(
+        config: McpServerConfig,
+        source: String,
+        origin: String = "",
+        version: String = "",
+        add: suspend () -> Result<T>
+    ): Result<T> = add().onSuccess {
+        ledger.record(
+            kind = MarketLedger.KIND_MCP,
+            id = config.name,
+            source = source,
+            contentHash = MarketContentHash.mcp(config.name, config.url, config.transport.name),
+            origin = origin,
+            version = version,
+            now = now()
+        )
+    }
+
+    /**
+     * MCP 覆盖安装（市场内「编辑」保存）：用户在市场里自己改的配置同样入账，否则
+     * 漂移徽标会把自己刚保存的编辑误报成「内容已改动」。沿用既有条目的来源 /
+     * 坐标 / 版本 —— 编辑不是新来源；没有账本条目（非市场装的）按 [fallbackSource] 入账。
+     */
+    suspend fun <T> reinstallMcp(
+        config: McpServerConfig,
+        fallbackSource: String = MarketLedger.SOURCE_MANUAL,
+        add: suspend () -> Result<T>
+    ): Result<T> {
+        val previous = ledger.find(MarketLedger.KIND_MCP, config.name)
+        return installMcp(
+            config,
+            source = previous?.source ?: fallbackSource,
+            origin = previous?.origin.orEmpty(),
+            version = previous?.version.orEmpty(),
+            add = add
+        )
+    }
+
+    /** 连接器安装漏斗：同 [installMcp]（注册表非挂起）；写入成功才入账，失败绝不多出条目。 */
+    fun <T> installConnector(
+        def: ConnectorDef,
+        source: String,
+        add: () -> Result<T>
+    ): Result<T> = add().onSuccess {
+        ledger.record(
+            kind = MarketLedger.KIND_CONNECTOR,
+            id = def.id,
+            source = source,
+            contentHash = MarketContentHash.connector(def.id, def.type, def.endpoint),
+            now = now()
+        )
+    }
+
+    /**
+     * Skill 安装入账：注册表安装成功、拿到注册表内的 manifest 之后才调用（安装失败
+     * 拿不到 manifest，走不到这里）。指纹 = manifest 规范文本。
+     */
+    fun recordSkillInstall(manifest: SkillManifest, source: String) {
+        ledger.record(
+            kind = MarketLedger.KIND_SKILL,
+            id = manifest.id,
+            source = source,
+            contentHash = MarketContentHash.skill(manifest),
+            version = manifest.version,
+            now = now()
+        )
+    }
 
     // ═══ 卸载同步漏斗 ═══
 

@@ -4,6 +4,8 @@
 > 撤销全缺。本账本是供应链的第一块地基，对应评审 P0「市场整体重写」的第一步。
 > 第二切片（2026-12-20）：账本变得可信且可见——卸载同步出账、对账安全网、
 > 已装清单的来源 / 安装时刻 / 漂移徽标。
+> 第三切片（2026-12-20）：市场的 MCP / 连接器安装全部经安装漏斗入账，
+> 已装页签对这两类同样显示来源与漂移。
 
 ## 一、它是什么
 
@@ -13,7 +15,7 @@
 | --- | --- |
 | `key` | `类型:id`（`skill:web_scraper` / `mcp:github` / `connector:feishu`） |
 | `kind` / `id` | Skill 用 manifest id；MCP 用配置名；连接器用 def id |
-| `source` / `origin` | 来源（内置模板 / manifest / zip / github / modelsphere / clawhub / manual）与坐标（URL / 仓库 / 文件名） |
+| `source` / `origin` | 来源与坐标。Skill：`manifest` / `zip`；MCP 与连接器取闭合词表（`manual` / `import` / `catalog` / `hub` / `mcpso` / `operit` / `registry` / `github`，常量在 `MarketLedger.SOURCE_*`）；坐标为目录条目 / 仓库地址 / 文件名 |
 | `version` | 安装时的版本号（未知留空） |
 | `contentHash` | 安装内容的 SHA-256（口径见下） |
 | `hashScheme` | 指纹口径：`0` = 初版（Skill 取安装原文，注册表侧无法复算）；`1` = 统一口径（`MarketContentHash`）。首批账本文件缺此字段按 `0` 读入 |
@@ -42,20 +44,51 @@
   - 连接器：`id|type|endpoint` 稳定字段。
   - 初版口径（`hashScheme = 0`）的 Skill 条目不参与漂移判定——宁可不提示也不误报，
     重装后自动升级为统一口径。摘要只用于比对，不验证来源可信度。
+- **安装走漏斗**：市场页的每一处 MCP / 连接器安装都经 `MarketLedgerSync.installMcp` /
+  `installConnector`（Skill 经 `recordSkillInstall`）——注册表写入成功才入账；写入
+  返回 failure 或抛异常时账本绝不多出条目。
 - **删除走漏斗**：市场页的每一处用户删除都经 `MarketLedgerSync`——先调注册表移除，
   成功之后才删账本条目；注册表移除失败（返回 false / 抛异常 / 取消）时条目保留。
 - **原子写入**：先写 `.tmp` 再改名；改名失败直接写目标文件。
 - **坏档隔离**：解析失败把坏文件改成 `.corrupt` 后缀，从空账本起步——一个坏文件不卡死市场。
-- **纯 JVM**：`core:tool-registry`，JUnit4 + 临时目录，时间由 `now` 参数注入；
-  注册表依赖经 `MarketLedgerSync.Ports` 注入，测试手写 fake。
+- **纯 JVM**：`core:tool-registry`，JUnit4 + 临时目录，时间由 `now` 参数（`MarketLedgerSync`
+  的假钟）注入；注册表依赖经 `MarketLedgerSync.Ports` 注入，安装路径以写注册表的 lambda
+  传入，测试手写 fake / 脚本化结局。
 
 ## 四、接线
 
-### 安装入账（`MarketInstallManager`）
+### 安装入账（`MarketLedgerSync` 漏斗，市场各安装路径收口）
 
-- Skill：`installSkillFromJson`（内置模板 / URL / 魔搭 / ClawHub / GitHub / 粘贴 JSON
-  都经它）与本地 ZIP 导入——指纹同为 `MarketContentHash.skill(manifest)`；
-- MCP：`addMcpServer`；连接器：`addConnector`（指纹 `MarketContentHash.mcp` / `.connector`）。
+入账只有一个出口：`MarketLedgerSync.installMcp` / `reinstallMcp` / `installConnector` /
+`recordSkillInstall`，包住「写注册表」那一步——注册表成功才记账，失败（`Result.failure`
+或抛异常，含取消）绝不多出条目。市场的调用点不再直接碰 `mcpManager.addServer` /
+`connectorRegistry.add`：
+
+| 制品 | 市场入口 | 调用点 | `source` | `origin` |
+| --- | --- | --- | --- | --- |
+| Skill | 模板 / URL / 魔搭 / ClawHub / GitHub / 粘贴 JSON | `MarketInstallManager.installSkillFromJson` | `manifest` | 空 |
+| Skill | 本地 ZIP 导入 | `MarketInstallManager.installSkillFromFile` | `zip` | 空 |
+| MCP | 添加对话框（含沙箱 STDIO） | `MarketViewModel.addMcpServer` → `MarketInstallManager.addMcpServer` | `manual` | 空 |
+| MCP | 精选目录（随包 mcp_catalog） | `installCatalogEntry` → 同上 | `catalog` | 空 |
+| MCP | 社区配置导入（粘贴 JSON / 本地 .json） | `importMcpConfig` → 同上 | `import` | 本地文件名 |
+| MCP | 官方仓库（apex-mcp-hub） | `MarketHubController.installMcp` → 同上 | `hub` | `Ultra-Guru/apex-mcp-hub/<条目>` |
+| MCP | mcp.so 社区目录 | `MarketMcpSoController.installServer` → 同上 | `mcpso` | 详情页地址 |
+| MCP | Operit 社区插件 | `MarketOperitController.installPlugin` → 同上 | `operit` | 仓库页地址 |
+| MCP | MCP Registry（官方 / PulseMCP） | `MarketRegistryController` → `RegistryMcpInstaller.install` | `registry` | 仓库地址 |
+| MCP | GitHub 仓库探测（server.json / .mcp.json / src monorepo） | `MarketInstallManager.installGithubCandidate` → `RegistryMcpInstaller.install` | `github` | 仓库地址 |
+| 连接器 | 添加表单 | `MarketViewModel.addConnector` → `MarketInstallManager.addConnector` | `manual` | 空 |
+
+- `RegistryMcpInstaller` 是 GitHub 探测与 Registry 目录的共用安装器，自己注入
+  `MarketLedgerSync`（不依赖 `MarketInstallManager`，依赖图无环）；npm 沙箱预装后
+  写配置失败的回滚分支不产生条目。
+- 已安装管理的「编辑」保存（`MarketViewModel.updateMcpServer` → `MarketInstallManager.updateMcpServer`
+  → `reinstallMcp`）是覆盖写，同样入账：沿用既有条目的来源 / 坐标 / 版本，
+  `reinstallCount` 加一——否则用户自己刚保存的编辑会被漂移徽标误报。
+- 不经市场账本的 MCP 写入（按约定不改非市场路径）：扩展系统的 MCP 适配端口（统一
+  安装向导 / Agent 扩展工具共用）、设置页 GitHub MCP 配置、WebSearch 渠道的
+  `SearchMcpInstaller`、融合包 / 插件宿主 / 官方 GitHub MCP 预置、Agent 的 `McpConnect`
+  工具（无同名配置时直接写注册表）。
+  这些服务器没有账本条目，已装页签不显示来源与漂移。
 
 ### 卸载出账（`MarketLedgerSync`，每种制品一条漏斗）
 
@@ -88,15 +121,13 @@ AppLogger 留痕，绝不阻塞列表与 UI。覆盖的路径：扩展 / 插件�
 
 ## 五、尚未做（后续切片）
 
-- **MCP / 连接器的真实安装点未入账**：市场页的 MCP 安装（手动添加 / 目录安装 /
-  编辑保存 / 配置导入、Hub / mcp.so / Registry / Operit 各安装器）直接调
-  `mcpManager.addServer`，连接器添加直接调 `connectorRegistry.add`——都不经
-  `MarketInstallManager.addMcpServer` / `addConnector`，所以这两类目前没有账本条目，
-  已装页签也就不显示来源与漂移（代码路径已就绪，入账后才生效）。接线属于改动安装流程，
-  本切片按约定不碰；
+- **非市场路径的 MCP 安装不入账**：扩展系统的 MCP 适配端口（统一安装向导与 Agent
+  扩展工具共用，改它会连带改变 Agent 工具的行为）、设置页 GitHub MCP 配置、WebSearch
+  渠道安装器、融合包 / 插件宿主预置——这些服务器没有账本条目；若要让市场的统一安装
+  向导入账，需在扩展适配层按来源记账；
 - 初版口径（`hashScheme = 0`）的 Skill 条目要重装一次才参与漂移判定；
 - MCP 的 STDIO 形态指纹不含 command / args（口径沿用首批的 `name|url|transport`）；
-- `source` 粒度粗：所有 JSON 路径都记为 `manifest`，URL / GitHub / ClawHub / 魔搭的
-  区分尚未落到入账；
+- `source` 粒度粗：Skill 的所有 JSON 路径都记为 `manifest`，URL / GitHub / ClawHub /
+  魔搭的区分尚未落到入账；MCP / 连接器已在安装点带来源；
 - 依赖解析与 `BundleManifest` 五类统一；
 - 基于账本的快照回滚与撤销。

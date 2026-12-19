@@ -127,7 +127,7 @@ fun MarketViewModel.importSkillFromFile(uri: android.net.Uri) {
 fun MarketViewModel.importMcpConfigFromFile(uri: android.net.Uri) {
     viewModelScope.launch {
         installManager.readTextFile(uri).fold(
-            onSuccess = { text -> importMcpConfig(text) },
+            onSuccess = { text -> importMcpConfig(text, origin = uri.lastPathSegment.orEmpty()) },
             onFailure = {
                 message(
                     languageManager.getString(R.string.market_read_file_failed)

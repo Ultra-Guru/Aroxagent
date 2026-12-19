@@ -1,6 +1,7 @@
 package com.arox.agent.ui.screen.market
 
 import com.arox.agent.core.tools.marketplace.HubSource
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.MarketNames
 import com.arox.agent.core.tools.mcp.McpManager
 import com.arox.agent.core.tools.mcp.McpServerConfig
@@ -149,7 +150,12 @@ class MarketHubController @Inject constructor(
                         it.copy(mcpsError = MarketNames.duplicateMessage(existing.name, entry.name))
                     }
                 } else {
-                    mcpManager.addServer(toServerConfig(entry)).fold(
+                    // 安装漏斗：注册表写入成功才记 market.lock（来源 hub，坐标 = 仓库 / 条目）
+                    installManager.addMcpServer(
+                        toServerConfig(entry),
+                        source = MarketLedger.SOURCE_HUB,
+                        origin = "${HubSource.MCP_HUB_REPO}/${entry.name}"
+                    ).fold(
                         onSuccess = { _refreshMarket.tryEmit(Unit) },
                         onFailure = { e -> _uiState.update { it.copy(mcpsError = e.message) } }
                     )
