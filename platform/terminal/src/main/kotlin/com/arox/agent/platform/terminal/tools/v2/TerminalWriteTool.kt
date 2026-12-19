@@ -73,13 +73,12 @@ class TerminalWriteTool(
         val kind = runCatching { TerminalRuntime.WriteKind.valueOf(json.stringArg("kind") ?: "LINE") }.getOrDefault(TerminalRuntime.WriteKind.LINE)
         val text = json.stringArg("text")
         val key = json.stringArg("key")?.let { runCatching { TerminalKey.valueOf(it) }.getOrNull() }
+        // E4（代码强制，实录 #7）：写入文本含 heredoc 起始符即拒绝，不向会话写入
+        // 任何字节。挂死后补送终结符的自救写入（单行终结文本）不含 <<，不受影响。
+        text?.let { AgentGuidance.heredocRejection(it) }?.let { throw IllegalArgumentException(it) }
         val out = execute(Input(sessionId, kind, text, key))
-        // heredoc 前置警告（实录 #7）：text 里含 heredoc 起始符时提示风险；
-        // 补终结符的自救写入（单行终结文本）不含 <<，不会误报。
-        val heredocHint = text?.let { AgentGuidance.heredocAdvisory(it) }
         return buildJsonObject {
             put("written", JsonPrimitive(out.written)); put("bytesWritten", JsonPrimitive(out.bytesWritten)); put("cursor", JsonPrimitive(out.cursor)); put("inputOwner", JsonPrimitive(out.inputOwner))
-            heredocHint?.let { put("hint", JsonPrimitive(it)) }
         }.toString()
     }
 

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,37 @@ class AgentGuidanceTest {
         assertNull("普通命令零噪音", AgentGuidance.heredocAdvisory("ls -la /workspace"))
         // 挂死后补送终结符的自救写入（单行 EOF 文本）不含 << —— 不警告
         assertNull("补终结符不得误报", AgentGuidance.heredocAdvisory("PYEOF"))
+    }
+
+    // ═══════════════ E4：heredoc 执行前拒绝（2026-12，代码强制）═══════════════
+
+    @Test
+    fun `heredoc start yields a rejection that tells the model to write a file first`() {
+        val rejection = AgentGuidance.heredocRejection("python3 - <<'PYEOF'\nprint(1)\nPYEOF")
+
+        assertNotNull("heredoc 必须被拒绝", rejection)
+        assertTrue(rejection!!.startsWith("heredoc rejected"))
+        assertTrue("必须说明未写入任何字节：$rejection", rejection.contains("nothing was sent"))
+        assertTrue("必须给出先落文件的替代路径：$rejection", rejection.contains("Write the script to a file first"))
+        assertEquals(AgentGuidance.HEREDOC_REJECTED, rejection)
+    }
+
+    @Test
+    fun `rejection is silent for here-strings plain commands and terminator lines`() {
+        assertNull(AgentGuidance.heredocRejection("grep foo <<< \"\$var\""))
+        assertNull(AgentGuidance.heredocRejection("ls -la /workspace"))
+        // 挂死后补送终结符的自救写入必须仍然放行
+        assertNull(AgentGuidance.heredocRejection("PYEOF"))
+    }
+
+    @Test
+    fun `every advisory hit is also a rejection`() {
+        // 两者共用同一个探测：被警告的输入必然被拒绝，不会出现「警告了却照常执行」
+        val inputs = listOf("cat <<-EOF\nhi", "bash << 'EOS'\necho x", "a=1; cat <<EOF >> log")
+        inputs.forEach { text ->
+            assertTrue(AgentGuidance.heredocAdvisory(text) != null)
+            assertTrue(AgentGuidance.heredocRejection(text) != null)
+        }
     }
 
     // ═══════════════════════ 别名宽容读取（实录 #8/#9）═══════════════════════
