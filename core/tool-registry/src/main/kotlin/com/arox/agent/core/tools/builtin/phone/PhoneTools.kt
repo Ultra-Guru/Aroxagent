@@ -277,7 +277,7 @@ class PhoneSystemTool(
     override val description = """
         Switch whitelisted system toggles (wifi, bluetooth, airplane_mode, flashlight, auto_rotate, dnd, location), set brightness (0..255), or auto-repair the accessibility service via Root / Shizuku.
         Security-sensitive settings are NOT available here on purpose (they stay with the user).
-        Args: toggle (string), state (boolean — omit to flip), brightness (int 0..255), repair_accessibility (boolean).
+        Args: toggle (string), state (boolean — omit to flip), brightness (int 0..255), repair_accessibility (boolean), app_rules (boolean — only report the user's per-app rules: BLOCK = observe-only, CONFIRM_EACH = the user must allow every step; read-only, no tool can change them).
     """.trimIndent()
     override val parametersSchema = """
         {
@@ -286,7 +286,8 @@ class PhoneSystemTool(
                 "toggle": {"type": "string", "enum": ["wifi","bluetooth","airplane_mode","flashlight","auto_rotate","dnd","location"]},
                 "state": {"type": "boolean", "description": "Target state; omit to flip"},
                 "brightness": {"type": "integer", "description": "Screen brightness 0..255"},
-                "repair_accessibility": {"type": "boolean", "description": "Re-enable this app's accessibility service via Root / Shizuku"}
+                "repair_accessibility": {"type": "boolean", "description": "Re-enable this app's accessibility service via Root / Shizuku"},
+                "app_rules": {"type": "boolean", "description": "Report the user's per-app phone rules (read-only)"}
             }
         }
     """.trimIndent()
@@ -295,6 +296,10 @@ class PhoneSystemTool(
     override suspend fun execute(arguments: String): String {
         controller.gateEnabled()?.let { return it }
         val args = obj(arguments)
+        if (args.bool("app_rules") == true) {
+            // 只读汇报：规则只能由用户在设置里改——没有任何工具可以写入
+            return PhoneActionGate.report(controller.port.appRules())
+        }
         if (args.bool("repair_accessibility") == true) {
             val result = controller.port.repairAccessibility()
             val readiness = controller.port.readiness()

@@ -217,4 +217,25 @@
     <string name="settings_v3_coding_phone_control_desc">Let the agent read the screen and operate apps on this phone (open apps, tap, swipe, type, system toggles, batch scripts). Requires the accessibility service. Payments, banking and system settings stay observe-only; passwords are always entered by the user.</string>
     <string name="settings_v3_coding_phone_control_sensitive">Allow acting inside payment and finance apps</string>
     <string name="settings_v3_coding_phone_control_sensitive_desc">Off by default: those apps are observe-only. Turn on only if you accept that the agent may operate them without per-step confirmation. System settings, permission screens and installers always stay protected.</string>
+    <!-- 手机操控 · 逐应用规则（不碰 / 每步确认 / 照常）：设置入口 + 规则编辑 -->
+    <string name="settings_v3_coding_phone_rules">Per-app rules</string>
+    <string name="settings_v3_coding_phone_rules_desc">Decide per app how far the agent may go: do not touch, confirm each step, or as usual. The rules are checked before every action and only you can change them.</string>
+    <string name="phone_rules_count_fmt">%1$d apps with a rule</string>
+    <string name="phone_rules_none">No rules yet. Every app follows the defaults.</string>
+    <string name="phone_rules_intro">System settings, permission pages, installers and this app itself are always observe-only. Payment and finance apps are observe-only by default; pick Confirm each step to allow them step by step.</string>
+    <string name="phone_rules_search_hint">Search installed apps by name or package</string>
+    <string name="phone_rules_current_section_fmt">Rules (%1$d)</string>
+    <string name="phone_rules_add_section">Add a rule for an app</string>
+    <string name="phone_rules_empty_search">No matching apps</string>
+    <string name="phone_rules_pick_title_fmt">Rule for %1$s</string>
+    <string name="phone_rules_rule_block">Do not touch</string>
+    <string name="phone_rules_rule_confirm">Confirm each step</string>
+    <string name="phone_rules_rule_normal">As usual</string>
+    <string name="phone_rules_rule_block_desc">The agent never acts inside this app. Reading the screen still works.</string>
+    <string name="phone_rules_rule_confirm_desc">Every single step waits for your Allow. No answer within the time limit means not done.</string>
+    <string name="phone_rules_rule_normal_desc">Default: protected and finance apps are observe-only, everything else works as usual</string>
+    <string name="phone_rules_financial_notice">This is a payment or finance app (observe-only by default). Confirm each step lets the agent operate it after your approval, even when the finance switch above is off.</string>
+    <string name="phone_rules_always_protected">Always observe-only</string>
+    <string name="phone_rules_always_protected_note">This app is always observe-only and no rule can relax that, so the rule would have no effect.</string>
+    <string name="phone_rules_remove_fmt">Remove rule for %1$s</string>
 </resources>

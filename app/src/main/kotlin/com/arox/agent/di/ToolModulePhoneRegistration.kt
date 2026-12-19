@@ -27,6 +27,8 @@ import com.arox.agent.ui.screen.settings.SettingsRepository
  * 共享一个 [PhoneSession]（跨调用的最近观察）与一个 [PhoneController]（三道
  * 门 + 动作后验证）；总开关与安全配置**实时读设置**（每次调用取 value，切
  * 设置即生效，对齐 PermissionMode / clipboardBridgeEnabled 惯例）。
+ * 逐应用规则（不碰 / 每步确认）经 [PhonePort] 的只读接口 `appRules()` 与
+ * 确认口 `confirmStep()` 走宿主实现——工具层没有任何修改规则的入口。
  * 工具是否进请求由「已连接服务」通道决定（开关开启时
  * [AndroidConnectedServicesProvider.connectedToolIds] 并入全部 id）。
  */
@@ -43,7 +45,9 @@ internal fun registerPhoneControlTools(
         session = session,
         safetyConfig = {
             PhoneSafetyConfig(
-                allowSensitiveApps = settingsRepository.agentSettings.value.phoneControlAllowSensitiveApps
+                allowSensitiveApps = settingsRepository.agentSettings.value.phoneControlAllowSensitiveApps,
+                // 宿主自身界面永远只观察：设置 / 开关 / 逐应用规则只能由用户亲自改
+                hostPackage = port.hostPackage()
             )
         }
     )

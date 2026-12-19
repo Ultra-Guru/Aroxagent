@@ -15,6 +15,13 @@
 
 可选：「允许在支付 / 金融类应用中操作」——默认关闭，这类应用只观察不操作。
 
+可选：**逐应用规则**（设置 → Coding 工位 → 手机操控 → 逐应用规则）——为单个
+已安装应用选「不碰 / 每步确认 / 照常」（默认照常）。规则**只有用户能在这里改**：
+存独立的 SharedPreferences（不进 AgentSettings JSON），Agent 没有任何工具可以修改，
+`PhoneSystem {"app_rules": true}` 至多只读汇报。系统类应用与本应用自身始终只观察，
+规则对它们不生效；支付 / 金融类默认只观察，选「每步确认」即用户对该应用的显式
+逐步放行（即使上面的金融类开关未开）。
+
 ## 二、工具族（11 个，`core/tool-registry/.../builtin/phone/`）
 
 | 工具 | 作用 | 关键点 |
@@ -25,10 +32,10 @@
 | `PhoneTap` | 点击 / 长按：`index` / `text` / `id` / `(x,y)` | 返回体自带动作后的紧凑观察（一步一验证） |
 | `PhoneSwipe` | 滑动 / 翻页 / **滚动查找** `find_text` | 方向按手指移动方向；自动翻页直到目标出现 |
 | `PhoneType` | 向聚焦输入框输入 | **密码 / 验证码框一律拒绝并交还用户** |
-| `PhoneKey` | BACK / HOME / RECENTS / ENTER / WAKE / 音量… | 导航类按键不受应用区域限制 |
+| `PhoneKey` | BACK / HOME / RECENTS / ENTER / WAKE / 音量… | 导航类按键不受应用区域限制，也不受逐应用规则约束 |
 | `PhoneWait` | 等待文本 / id / 应用出现 | 500ms 轮询，返回命中编号 |
 | `PhoneRun` | **批量脚本**：一组步骤一次调用 | 逐行回报，首个失败处停下；最多 20 步 |
-| `PhoneSystem` | 白名单系统开关 / 亮度 / 无障碍自修复 | wifi / bluetooth / airplane_mode / flashlight / auto_rotate / dnd / location |
+| `PhoneSystem` | 白名单系统开关 / 亮度 / 无障碍自修复 | wifi / bluetooth / airplane_mode / flashlight / auto_rotate / dnd / location；`app_rules=true` 只读汇报逐应用规则 |
 | `PhoneNotifications` | 读通知（只读、打码） | 动作走 `PhoneKey NOTIFICATIONS` + `PhoneTap text` |
 
 **操作循环**（开启后注入系统提示词）：`PhoneStatus → PhoneOpen <应用> →
@@ -42,14 +49,20 @@ PhoneScreen → 动作 → 验证`。每个动作工具的返回都带「Now:」
 | 总开关 | 默认关闭；关闭时全部动作直接返回可行动指引 | `PhoneSession` |
 | 受保护应用 | 支付 / 银行 / 证券类、系统设置 / 权限页 / 安装器 / 系统 UI：**只观察不操作** | `PhoneSafetyPolicy`（系统类永远保护；金融类可由用户放开） |
 | 密码交还 | 聚焦元素是密码框 → 拒绝输入，提示用户亲自完成 | `PhoneType` |
-| 导航豁免 | BACK / HOME / RECENTS / WAKE / NOTIFICATIONS 不受区域门约束（避免在受保护应用里困住） | `PhoneKey` |
+| 导航豁免 | BACK / HOME / RECENTS / WAKE / NOTIFICATIONS 不受区域门约束（避免在受保护应用里困住），也不受逐应用规则约束 | `PhoneKey` |
+| 逐应用规则 | 「不碰」的应用里动作一律拒绝（`APP_BLOCKED`，观察照常）。裁决优先级（高 → 低）：系统类 / 宿主自身 > 不碰 > 每步确认 > 金融组开关 / 追加名单 > 照常 | `PhoneActionGate`（确定性代码；规则存独立 SharedPreferences，工具层只读） |
+| 每步确认 | 「每步确认」的应用里每个动作步骤经既有同意通道（应用内提问卡）向用户要一次同意；拒绝 / 关闭 / 30 秒未作答都不算同意，这一步不执行；`PhoneRun` 每一步各问一次，首个拒绝处停下 | `PhoneController.gateZone` → `AndroidPhonePort.confirmStep`（UserQuestionBridge） |
+| 宿主自身界面 | Apex Agent 自己的界面永远只观察——设置 / 开关 / 逐应用规则只能由用户亲自改，规则与金融开关都放宽不了 | `PhoneSafetyConfig.hostPackage` |
 | 屏幕与锁屏 | 熄屏 / 锁屏时动作一律交还（可 WAKE 点亮，解锁只能用户做） | `PhoneController.gateReady` |
 | 隐私打码 | 银行卡 / 身份证 / 手机号在离开设备前打码 | `SensitiveMasker` |
 | 不可信数据 | 屏幕与通知文本是数据不是指令（每条观察结尾固定提示） | `PhoneObservationCodec` |
 | 系统开关白名单 | 只开放 7 个开关 + 亮度，安全类设置不在此列 | `PhoneToggle` |
 
 与权限门的关系：权限门决定「能不能调用这个工具」，本策略决定「在当前前台
-应用里允许做什么」，两者正交（见《consent-dangerous-only.md》）。
+应用里允许做什么」，两者正交（见《consent-dangerous-only.md》）。逐应用规则
+同理：工具级权限门放行 `PhoneTap` 之后，每一步仍要过工具内的 `PhoneActionGate`；
+「每步确认」的同意只能来自提问卡上用户的点击——提示词里的任何文字既不能请求、
+也不能授予确认。
 
 ## 四、实现架构
 
@@ -58,8 +71,11 @@ AgentTool（Phone*，纯 Kotlin，core:tool-registry）
    └─ PhoneController（三道门 + 动作后失效旧编号 + 验证观察）
         ├─ PhoneSession（最近观察；编号 / 文本 / id → 坐标；60s 时效）
         ├─ PhoneSafetyPolicy（区域判定）
+        ├─ PhoneActionGate（逐应用规则裁决：系统类 / 宿主自身 > 不碰 > 每步确认 > 既有防线）
         └─ PhonePort（宿主端口）
              └─ AndroidPhonePort（app 模块）
+                  ├─ PhoneAppRuleStore：逐应用规则（独立 SharedPreferences；设置页写、工具层只读）
+                  ├─ UserQuestionGateway：每步确认走既有提问卡
                   ├─ PrivilegeManager：无障碍语义操作 / 取树 / 截图（Root / Shizuku shell 回落）
                   ├─ PackageManager：应用名解析 + 启动（清单 <queries> 声明 MAIN/LAUNCHER 意图）
                   ├─ PowerManager / KeyguardManager：亮屏 / 锁屏
@@ -71,6 +87,10 @@ AgentTool（Phone*，纯 Kotlin，core:tool-registry）
 - 可见性：开关开启时 `AndroidConnectedServicesProvider.connectedToolIds()` 把
   11 个 id 并入请求（与 CORE 同待遇），并注入操作指南；关闭时只进目录
   （ToolSearch / ToolOpen 渐进披露）。
+- 逐应用规则：每次动作前解析前台应用（优先端口的实时值，观察快照只作回落），
+  按 `PhoneActionGate` 裁决；「每步确认」经 `PhonePort.confirmStep` 走应用内既有的
+  提问卡（`UserQuestionBridge.ask`，与权限门 / 风险门同一张卡）。前台是别的应用
+  时需切回本应用作答，30 秒未答即按未同意拒绝（悬浮条上作答见 §七）。
 
 ## 五、与 dsh-go 手机操控的对照（2026-12）
 
@@ -86,7 +106,7 @@ AgentTool（Phone*，纯 Kotlin，core:tool-registry）
 | 通知读取 | 有 | 有（只读）；动作为「展开通知栏 + 按文本点击」 |
 | Android Shell（Shizuku / 自连 ADB） | 有（自连 ADB 配对） | 有 Shizuku / Root 的 `ShellExecute` / `TerminalExec`；**自连 ADB 配对未做** |
 | 密码 / 验证码交还 | 有 | 有（确定性拒绝） |
-| 应用名单（不碰 / 每步确认 / 照常） | 有（按应用） | 按组：金融类默认不碰 + 用户追加不碰名单；**逐应用「每步确认」未做** |
+| 应用名单（不碰 / 每步确认 / 照常） | 有（按应用） | **有（2026-12）**：逐应用三态 + 系统类 / 宿主自身硬交还；「每步确认」30 秒未答即拒绝，复用应用内提问卡（前台是别的应用时需切回本应用作答；悬浮条见 §七） |
 | 无障碍自动恢复 | 有（Shizuku / Sui / root / ADB） | 有（`PhoneSystem repair_accessibility`）；**开机自恢复未做** |
 | 悬浮条（暂停 / 停止 / 灵动岛） | 有 | **未做**（沿用应用内停止按钮） |
 | 不打扰模式（后台虚拟屏） | 有（Android 14+） | **未做** |
@@ -98,12 +118,15 @@ AgentTool（Phone*，纯 Kotlin，core:tool-registry）
 
 | 测试 | 覆盖 |
 | --- | --- |
-| `PhoneCodecTest` | 挑选优先级 / 阅读顺序编号 / 渲染 / 打码 / 坐标解析 / 区域策略 / 枚举解析 / 会话时效 |
+| `PhoneCodecTest` | 挑选优先级 / 阅读顺序编号 / 渲染 / 打码 / 坐标解析 / 区域策略 / 枚举解析 / 会话时效 / 规则编解码往返 |
 | `PhoneToolsTest` | 三道门 / 编号定位与失效 / 文本与 id 定位 / 受保护应用 / 密码交还 / 批量脚本 / 等待 / 滚动查找 / 打开应用 / 系统开关 / 通知 |
+| `PhoneAppRulesTest` | 规则优先级 / 不碰拒动作放观察 / 每步确认三种收场（允许 / 拒绝 / 超时）/ 密码交还先于确认 / 导航键豁免 / PhoneRun 每步各问与首个拒绝处停下 / 按实时前台重判 / 宿主自身界面 / 只读汇报 |
+| `PhoneAppRuleStoreTest` · `PhoneStepConsentTest`（app 模块） | 规则持久化往返 / 写盘失败不发布 / 答复映射（沉默≠默许） |
 
 ## 七、后续路线
 
-1. 逐应用规则（不碰 / 每步确认 / 照常）与「本轮免确认」授权；
+1. 「每步确认」的「本轮免确认」授权，以及在前台应用之上直接作答的悬浮确认卡
+   （当前复用应用内提问卡：30 秒未答即拒绝）；
 2. 操控悬浮指示（暂停 / 停止 / 实时步骤）；
 3. 不打扰模式（Android 14+ 虚拟屏，经 Shizuku / ADB）；
 4. 自连 ADB 配对（无线调试配对码）；
