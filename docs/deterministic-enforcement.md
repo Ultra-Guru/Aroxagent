@@ -24,6 +24,10 @@
 | E1 | 编辑前先读过目标文件 | 仅提示词；`CodeEdit` 描述还写着「运行时强制」，实际没有任何代码 | **代码强制** | `core:code-tools` 的 `FileReadLedger`：`CodeRead` 成功即登记；`CodeEdit` 改写、`CodeWrite` 覆盖前查账，没读过或读后被改过一律拒绝 | `FileReadLedgerTest`（6 例）、`CodeToolsTest` 先读后改 4 例 |
 | E2 | 不要原样重试失败的调用 | 仅提示词 + 事后注入一段换路提示；被点名的调用照样每次都执行 | **代码强制** | `core:agent-engine` 的 `FailingCallGate`：自上次任何成功以来，同一条调用（工具 + 实参相同）失败两次后不再执行，直接回结构化失败；只读 / 幂等工具不经此门；成功即清窗 | `FailingCallGateTest`（7 例）、`EngineFailingCallGateTest`（4 例） |
 | E3 | 改完要验证再宣布完成 | 仅提示词（「Do not claim success you have not verified」） | **代码强制**（每任务至多催促一次） | `core:agent-engine` 的 `EditVerifyTracker`：`CodeEdit` / `CodeWrite` 成功后，若没有任何其它工具调用成功就试图以纯文本收尾 → 追加一条 System 催促再跑一轮；最后一轮不催；Agent 模式的 `Write` 不在跟踪范围 | `EditVerifyTrackerTest`（8 例）、`EngineVerifyBeforeSuccessTest`（5 例） |
+| E4 | 不往终端会话里写 heredoc | 仅提示词；工具层只有「不阻断执行」的事后警告（实录 #7 挂死后 JOB 范围信号救不回来） | **代码强制** | `platform:terminal` 的 `AgentGuidance.heredocRejection`：`TerminalRun` / `TerminalWrite` 在写入任何字节之前拒绝；here-string（`<<<`）、普通命令、补送终结符的自救写入放行 | `AgentGuidanceTest` 3 例 |
+| E5 | 提问没拿到答案不等于默许 | `skipped`（超时也被折叠进来）回一句成功文案「Choose the safest reasonable default or stop」，`timedOut` 被忽略 | **代码强制** | `app` 的 `AskUserChoiceOutcome`：超时 / 跳过 / 空答各自成句并以 `Error: ` 开头（引擎判为失败），明确要求不得替用户选择；与 AskUser 的三态收场（#509）对齐 | `AskUserChoiceOutcomeTest` 7 例 |
+| S1 | 技能文件要合规范 | 解析器只检查「名字是否只含字母数字」 | **代码强制** | `core:tool-registry` 的 `SkillMdParser`：`name` 1–64 个字符、小写字母数字、连字符只在中间且不连续、须与目录名一致；`description` ≤1024；随包释放时不合规范即跳过并记日志 | `SkillMdParserTest` 新增 5 例 |
+| E6 | 交互式程序要走会话，不走一次性执行 | 仅提示词（「Interactive programs REQUIRE a session」）与工具描述；`python3` 照样启动，空等到超时才被杀 | **代码强制** | `platform:terminal` 的 `AgentGuidance.interactiveLaunchRejection`：`TerminalExec` 与宿主 `ShellExecute` 启动前判定裸解释器 / 交互式 shell / 全屏程序 / `tail -f` / 终端登录，直接回带改法的拒绝；带脚本或 `-c` 的写法放行 | `AgentGuidanceInteractiveTest` 11 例、`TerminalExecToolTest` 新增 2 例、`InteractiveLaunchWiringTest` 2 例 |
 
 ### E1 细则
 
@@ -54,17 +58,54 @@
   再追加一条 System 催促进入下一轮；催促后仍然收尾 = 合法收尾。
 - **只在 BUILD 模式生效**；最后一轮不催（否则收不了尾）。
 
+### E4 细则
+
+- **判定**：与既有警告共用同一个起始符探测（`<<` / `<<-`，排除 `<<<` here-string）——被警告过的输入必然被拒绝，
+  不会出现「警告了却照常执行」。
+- **落点**：`TerminalRunTool` / `TerminalWriteTool` 在调用运行时之前抛出拒绝文案，经 `SafeAgentTool` 渲染为
+  `Error: execution failed: …`，模型照指引改走「先落文件再执行」。
+- **保留**：`heredocAdvisory` 文案仍用于挂死后的自救提示。
+
+### E5 细则
+
+- **三态**：超时（`timedOut`）、跳过（`skipped`）、空答（无选择且无自定义文本）分别成句；真实选择、多选、
+  自定义回答原样回填（自定义优先于选项 id，并做 trim）。
+- **失败语义**：以 `Error: ` 开头 → 引擎判为调用失败，进入既有的失败统计，不会被当作「用户同意了某个默认项」。
+
+### E6 细则
+
+- **判定的依据**：只有可确定的事实——程序名，以及它是否带脚本或代码实参。`python3` / `node` / `psql`
+  这类不带实参（或只带开关）的解释器、裸 `bash`、`vim` / `less` / `man` / `watch`、`tail -f`、
+  `gh auth login` / `npm login` / `docker login`、不带远程命令的 `ssh`，一律拒绝。
+- **放行**：`python3 script.py`、`python3 -c '…'`、`python3 - <<EOF`、`node -e '…'`、`--version` 这类信息开关、
+  `tail -n 20`、`top -bn1`、`ssh host 'cmd'`、`gh auth login --with-token`；引号里的分隔符不拆段，
+  环境赋值 / `sudo` / 控制流关键字之后才是程序名。
+- **取舍**：宁可漏判（退回原来的超时路径），也不误拦正常命令。
+- **落点**：`TerminalExec` 在审批门之前判定——不会执行的命令不该先向用户弹确认；返回结构化结果，
+  `error` 为 `interactive_program_rejected`（区别于 `permission_denied`：这是换写法，不是找用户放行）。
+  宿主 `ShellExecute` 的执行通道包在同一判定外层，以 `Error: ` 开头返回。
+
 ## 三、尚未改造（按风险排序）
 
-盘点共识别约 60 条只靠文字约束的行为规则，其中约 10 条已有代码强制。除 E1–E3 外，
-优先改造项（进行中，逐项合入后在第二节登记）：
+盘点共识别约 60 条只靠文字约束的行为规则，其中约 10 条在本轮之前已有代码强制。本轮已强制
+E1–E6 与 S1（见第二节）。仍只靠文字约束的优先项：
 
-1. 宿主 shell 里的多行 heredoc、交互式程序、工具链命令（应改走 `TerminalExec`）；
-2. 工具输出里的不可信内容被当作指令（结构化标记）；
-3. `AskUserChoice` 超时被读成「可以继续」（与 `AskUser` 已修的 #509 对齐）；
-4. 提示词与代码行为不一致的表述（已单独立项更正：终端策略占位符、ToolOpen 可调用时机、
-   完全自主模式下宿主确认框的说明）；
-5. Fusion 注入被 `refreshContext` 覆盖而丢失。
+1. 工具输出里的不可信内容被当作指令（目前只有一句固定提示，没有结构化标记）；
+2. 工具链命令先确认 Ubuntu 环境（提示词要求先调 `TerminalUbuntuEnsure`）；
+3. 记忆整理「每个任务调一次」（`MemoryConsolidateExperience`）——直接拒绝第二次会丢掉后面新学到的
+   东西，要先设计合并语义，不能照搬 E2 的做法；
+4. 评审类提示「只评审真实存在的事实」「不顺手改代码」（工作流挂载时的只读面）。
+
+提示词与代码行为不一致的表述已单独立项更正（终端策略占位符、ToolOpen 可调用时机、完全自主模式下宿主
+确认框的说明）。Fusion 目录被每次发送抹掉的问题已修复（Coding 层重写 `additionalSystemContext` 时保留
+成对标记段 `<!-- NAME -->…<!-- /NAME -->`）。
+
+### 相关的安全加固（不是提示词问题，同源于「不要相信自报信息」）
+
+- **MCP 服务器注解不可信**：MCP 规范明确要求客户端不得依据不可信服务器自报的 `ToolAnnotations` 做工具
+  使用决策。此前服务器声明 `readOnlyHint: true` 即可免确认执行。改为按服务器由用户显式授予信任
+  （仅应用内置的进程内服务器默认可信）。
+- 竞品与规范调研见 `docs/competitor-and-standards-2026-12.md`。
 
 ## 四、来源
 
