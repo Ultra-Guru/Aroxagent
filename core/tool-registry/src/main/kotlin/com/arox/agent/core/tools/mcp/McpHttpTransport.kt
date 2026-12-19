@@ -42,7 +42,8 @@ import kotlin.coroutines.resumeWithException
  * 从不读取/存储/回带 —— 有状态服务器（官方 TS SDK stateful 模式、
  * FastMCP 网关等）在 initialize 之后的第一条 tools/list 就被 404 拒绝，
  * 表象是「握手成功但零工具」。现在从响应头捕获会话 id，后续请求自动
- * 回带，并同步发送 `MCP-Protocol-Version` 请求头（2024-11-05）。
+ * 回带，并同步发送 `MCP-Protocol-Version` 请求头（值 = 本次会话协商出的
+ * 协议修订版，修订版事实源见 [McpProtocolVersions]）。
  *
  * ## 通知的 202 语义（P3 修复）
  *
@@ -65,7 +66,9 @@ class McpHttpTransport(
     private var sessionId: String? = null
 
     /**
-     * 服务器在 initialize 响应里确认的协议版本（本次会话的协商结果）。
+     * 服务器在 initialize 响应里确认的协议修订版（本次会话的协商结果）。
+     * 响应未上报时保持 null —— 请求头回退为客户端宣告的
+     * [McpProtocolVersions.LATEST_SUPPORTED]。
      * @Volatile：同 [sessionId]（握手后的首个 tools/list 与后续调用并发读）。
      */
     @Volatile
@@ -94,8 +97,12 @@ class McpHttpTransport(
         // P1 修复：Streamable HTTP 会话头 —— initialize 之后的所有请求
         // 回带服务端分配的 Mcp-Session-Id；有状态服务器缺此头即 404。
         sessionId?.let { builder.addHeader(SESSION_ID_HEADER, it) }
-        // 规范：回带本次会话协商出的协议版本（initialize 响应里的 protocolVersion）
-        builder.addHeader(PROTOCOL_VERSION_HEADER, negotiatedProtocolVersion ?: PROTOCOL_VERSION)
+        // 规范：回带本次会话协商出的协议修订版（initialize 响应里的
+        // protocolVersion）；握手前 / 服务器未上报时回退客户端宣告的版本。
+        builder.addHeader(
+            PROTOCOL_VERSION_HEADER,
+            negotiatedProtocolVersion ?: McpProtocolVersions.LATEST_SUPPORTED
+        )
 
         config.apiKey?.takeIf { it.isNotBlank() }?.let { key ->
             builder.addHeader("Authorization", "Bearer $key")
@@ -146,9 +153,10 @@ class McpHttpTransport(
             }
             val frame = parseBody(responseBody, response.code, id)
             // 版本协商：initialize 响应的 result.protocolVersion 即服务器确认的
-            // 本次会话版本（非 initialize 响应没有该字段，自然不触发）。
-            frame?.get("result")?.let { result -> (result as? JsonObject)?.get("protocolVersion") }
-                ?.jsonPrimitive?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            // 本次会话修订版（非 initialize 响应没有该字段，自然不触发，已
+            // 协商出的值保持不变）。不在这里校验修订版是否受支持 —— 传输层
+            // 只负责如实回带，宽松/断开的取舍在 McpClient.initialize。
+            McpProtocolVersions.protocolVersionOf(frame?.get("result") as? JsonObject)
                 ?.let { negotiatedProtocolVersion = it }
             frame
         }
@@ -223,19 +231,11 @@ class McpHttpTransport(
         /** Streamable HTTP 会话头（客户端回带服务端分配的会话 id）。 */
         const val SESSION_ID_HEADER = "Mcp-Session-Id"
 
-        /** 协议版本请求头（规范要求 initialize 之后的所有请求携带）。 */
-        const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
-
         /**
-         * 客户端宣告的协议版本（与 initialize 参数一致）。
-         *
-         * 2026-12：版本协商从「恒回带 2024-11-05」改为**回带服务器在 initialize
-         * 响应里确认的版本**——规范把 `MCP-Protocol-Version` 定义为本次会话
-         * *协商出的*版本；服务器回应更新的修订版时仍回带旧值，严格实现的
-         * 服务器会以 400 拒绝后续请求（表象是「握手成功但零工具」）。
-         * 握手前 / 服务器未回应版本时回退本常量。
+         * 协议修订版请求头（规范要求 initialize 之后的所有请求携带协商出的
+         * 版本）；头名的事实源是 [McpProtocolVersions.HEADER]。
          */
-        const val PROTOCOL_VERSION = "2024-11-05"
+        const val PROTOCOL_VERSION_HEADER = McpProtocolVersions.HEADER
 
         /** 错误体读取上限（截断语义：摘要只取前 200 字符，Issue #345）。 */
         const val MAX_ERROR_BODY_BYTES = 64 * 1024
