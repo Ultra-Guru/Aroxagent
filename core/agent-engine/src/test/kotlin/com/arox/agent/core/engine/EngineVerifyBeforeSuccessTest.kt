@@ -149,13 +149,17 @@ class EngineVerifyBeforeSuccessTest {
         assertEquals(1, nudgeCount(engine))
         // 催促轮与最终轮都以 ResponseComplete 收口（UI 不拼泡）
         assertEquals(2, events.count { it is AgentEvent.ResponseComplete })
-        // 配对不变量：催促 System 落在完整 tool 块之后
+        // 位置纪律：催促 System 落在「本轮回答」Assistant 之后，不插进任何 tool 块中间
         val history = engine.conversationHistory
-        val lastToolIdx = history.indexOfLast { it is LlmMessage.ToolResult }
         val nudgeIdx = history.indexOfFirst {
             it is LlmMessage.System && it.content.startsWith("[VERIFY BEFORE FINISHING]")
         }
-        assertTrue(nudgeIdx > lastToolIdx)
+        assertTrue(nudgeIdx > 0)
+        assertTrue("nudge must follow the model's own final text", history[nudgeIdx - 1] is LlmMessage.Assistant)
+        assertTrue(
+            "nudge must come after the first edit's result",
+            nudgeIdx > history.indexOfFirst { it is LlmMessage.ToolResult }
+        )
     }
 
     @Test
