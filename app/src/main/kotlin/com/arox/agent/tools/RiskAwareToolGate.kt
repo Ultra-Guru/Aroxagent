@@ -7,6 +7,7 @@ import com.arox.agent.core.engine.UserQuestionGateway
 import com.arox.agent.permission.GitToolGateSupport
 import com.arox.agent.core.tools.AgentTool
 import com.arox.agent.core.tools.GateDecision
+import com.arox.agent.core.tools.McpServerProxyCall
 import com.arox.agent.core.tools.SessionToolDecision
 import com.arox.agent.core.tools.ToolCategory
 import com.arox.agent.core.tools.ToolExecutionGate
@@ -81,6 +82,10 @@ class RiskAwareToolGate(
      * 连点 30 次「允许」后用户只剩 BYPASS 一个出口）。只对带 server: tag
      * 的 MCP 族生效；拒绝语义保持逐颗（拒一颗不封全服 —— 拒的是那颗
      * 工具/那次意图，不是整个服务器）。
+     *
+     * 代理调用（[McpServerProxyCall]，如 McpCall）按解析出的目标服务器记同一
+     * 本账：代理与该服务器的一等工具共用一次「本会话允许」；代理本身不记
+     * 工具级放行（一颗授权不能连带放行代理能触达的其他服务器）。
      */
     private val sessionAllowedServers: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -114,17 +119,25 @@ class RiskAwareToolGate(
         }
 
         val metadata = tool.metadata
+        // ═══ 代理类工具继承目标服务器的信任态（McpCall，安全加固）═══
+        // 代理的目标服务器只在调用参数里：本次调用触达未受信任（或未知）服务器
+        // 时，与该服务器的一等工具同口径进确认面；触达受信任服务器时行为不变。
+        // 代理永不比它能触达的最不受信任服务器更宽松。
+        val proxyServer = (tool as? McpServerProxyCall)?.untrustedTargetServer(arguments)
         // S-03：恢复风险判定（见 requiresPrompt）—— 默认档（DEFAULT）下
         // sensitiveAction / HIGH / MEDIUM-副作用工具进入确认面；上游
         // PermissionModeGate 的模式语义不变（BYPASS 全放行不进本门、
         // PLAN 只读、删除类在权限门先问），ShellExecute（selfGated）的
         // 高危命令仍由 CommandPermissionGate 在命令级拦截。
-        if (!requiresPrompt(metadata)) return GateDecision.Allow
+        if (!requiresPrompt(metadata) && proxyServer == null) return GateDecision.Allow
+
+        // 本次调用的服务器记账键：一等 MCP 工具取 server: tag，代理取解析出的目标服务器。
+        val callServer = serverTagOf(metadata) ?: proxyServer
 
         // ═══ MCP 服务器级会话放行（确认疲劳修复，见字段 KDoc）═══
         // 单工具会话拒绝优先于服务器放行：用户明确拒过这颗工具（denied）
         // 时，同服务器另一颗工具的授权不能连带解封它。
-        serverTagOf(metadata)?.takeIf { it in sessionAllowedServers }?.let { server ->
+        callServer?.takeIf { it in sessionAllowedServers }?.let { server ->
             if (manager.decisionFor(tool.id) == SessionToolDecision.DENIED_SESSION) {
                 audit?.log(ToolAuditLogger.Event(
                     tool = tool.id, decision = "deny", detail = "session"
@@ -140,13 +153,25 @@ class RiskAwareToolGate(
             return GateDecision.Allow
         }
 
-        return when (manager.decisionFor(tool.id)) {
+        // 代理调用不消费工具级 ALLOWED_SESSION（设置界面写入或别处留下的
+        // 「本会话允许」）：一颗授权只能放行被确认过的那台服务器，不能连带
+        // 放行代理能触达的其他未受信任服务器。逐工具的拒绝仍然生效。
+        val decision = manager.decisionFor(tool.id).let { current ->
+            if (proxyServer != null && current == SessionToolDecision.ALLOWED_SESSION) {
+                SessionToolDecision.UNDECIDED
+            } else {
+                current
+            }
+        }
+        return when (decision) {
             SessionToolDecision.ALLOWED_SESSION -> {
                 // #342：永不提供会话级放行的工具（sms_send）即使存在历史或
                 // 设置界面写入的 ALLOWED_SESSION 记录，也重新逐次确认——
                 // 付费副作用不允许静默连发。
+                // （此分支对代理调用不可达：代理申报了未受信任目标时工具级
+                // ALLOWED_SESSION 已在上面折叠为 UNDECIDED；未申报时与普通工具同口径。）
                 if (tool.id in NO_SESSION_ALLOW_TOOLS) {
-                    promptUser(tool, metadata, arguments)
+                    promptUser(tool, metadata, arguments, callServer, toolLevelSession = proxyServer == null)
                 } else {
                     audit?.log(ToolAuditLogger.Event(tool = tool.id, decision = "allow", detail = "session"))
                     GateDecision.Allow
@@ -177,19 +202,29 @@ class RiskAwareToolGate(
                             "approach; the permission prompt can be re-offered later"
                     )
                 } else {
-                    promptUser(tool, metadata, arguments)
+                    promptUser(tool, metadata, arguments, callServer, toolLevelSession = proxyServer == null)
                 }
             }
         }
     }
 
+    /**
+     * 弹确认并按答案落账。
+     *
+     * @param callServer 本次调用的服务器记账键（一等 MCP 工具的 server: tag，或
+     *   代理调用解析出的目标服务器）；null = 非 MCP 族，只有工具级记账。
+     * @param toolLevelSession 是否记工具级 ALLOWED_SESSION —— 代理调用传 false：
+     *   代理能触达多台服务器，工具级放行会连带放行未被确认的服务器。
+     */
     private suspend fun promptUser(
         tool: AgentTool,
         metadata: ToolMetadata,
-        arguments: String
+        arguments: String,
+        callServer: String?,
+        toolLevelSession: Boolean
     ): GateDecision {
         val startedAt = System.currentTimeMillis()
-        val answer = gateway.ask(buildQuestion(metadata, arguments))
+        val answer = gateway.ask(buildQuestion(metadata, arguments, callServer))
         val durationMs = System.currentTimeMillis() - startedAt
         return when {
             // #215 超时未决：不写 DENIED_SESSION —— 本会话该工具不被静默封禁，
@@ -217,9 +252,11 @@ class RiskAwareToolGate(
                 )
             }
             answer.selectedOptionId == "allow_session" -> {
-                manager.allowForSession(tool.id)
+                // 工具级放行只记给非代理调用：代理能触达多台服务器，一颗
+                // 「本会话允许」只能放行被确认过的那台（下面的服务器级记账）。
+                if (toolLevelSession) manager.allowForSession(tool.id)
                 // 服务器级放行同步记账（MCP 族）：后续同服务器工具不再逐颗弹窗
-                serverTagOf(metadata)?.let { sessionAllowedServers.add(it) }
+                callServer?.let { sessionAllowedServers.add(it) }
                 audit?.log(ToolAuditLogger.Event(
                     tool = tool.id, decision = "allow_session", durationMs = durationMs,
                     command = SensitiveArgRedactor.redact(arguments).take(200),
@@ -340,7 +377,11 @@ class RiskAwareToolGate(
         )
     }
 
-    private fun buildQuestion(metadata: ToolMetadata, arguments: String): AgentQuestion {
+    private fun buildQuestion(
+        metadata: ToolMetadata,
+        arguments: String,
+        callServer: String?
+    ): AgentQuestion {
         // 定性档位（危险/平衡/无危险）而非数字评分 —— 用户能直接映射到「该不该放行」
         val riskHint = when (metadata.risk) {
             ToolRisk.HIGH -> "危险：破坏性或不可逆操作"
@@ -348,7 +389,7 @@ class RiskAwareToolGate(
             ToolRisk.LOW -> "无危险"
         }
         // 服务器级放行预告（MCP 族）：用户需知道「本会话允许」会放行什么
-        val serverScopeHint = serverTagOf(metadata)?.let {
+        val serverScopeHint = callServer?.let {
             "\n服务器：$it —— 选择「本会话允许」后，该服务器其余工具本会话不再逐颗询问"
         } ?: ""
         return AgentQuestion(
@@ -432,6 +473,9 @@ class RiskAwareToolGate(
      * 上面的收敛规则静默放行，服务器只要把工具标成只读就能免确认执行。
      * 确认面沿用服务器级会话放行（一颗授权 → 同服务器本会话不再逐颗问），
      * 不制造新的确认疲劳。
+     *
+     * 代理路径（McpCall）同一口径：代理的目标服务器只在调用参数里，静态 tag
+     * 表达不了，所以由工具在调用期申报（[McpServerProxyCall]），见 [check]。
      */
     private fun requiresPrompt(metadata: ToolMetadata): Boolean =
         metadata.annotations.sensitiveAction || metadata.risk == ToolRisk.HIGH ||

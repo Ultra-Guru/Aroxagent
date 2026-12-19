@@ -197,8 +197,15 @@ private fun McpConfigFormDialog(
         headers = initial?.headers ?: emptyMap(),
         // #206 修复：保留工位 scope（旧实现丢失后分级归属被打回 all）
         scope = initial?.scope ?: "all",
-        // 注解信任开关随表单保存（旧实现逐字段重建配置，不带上就会被重置）
-        trustAnnotations = trustAnnotations
+        // 注解信任开关随表单保存（旧实现逐字段重建配置，不带上就会被重置）。
+        // 内置条目（进程内）的信任不是用户的第三方信任决定（目前没有入口经本
+        // 表单编辑内置条目，这里防的是未来的路径）：仍是内置形态时保留，被
+        // 改成其他传输（= 换了一台服务器）时不把既有信任带到新服务器上。
+        trustAnnotations = if (initial != null && initial.transport == McpTransport.BUILTIN) {
+            transport == McpTransport.BUILTIN && initial.trustAnnotations
+        } else {
+            trustAnnotations
+        }
     )
 
     // #206 预检：错误阻断保存；警告仅展示。编辑模式下名称锁定，重名检测对

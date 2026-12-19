@@ -527,7 +527,9 @@ class McpManager(
      *   （升级后新增字段/默认值得以下发，用户手动禁用的不会被重新打开）。
      *   注解信任开关（[McpServerConfig.trustAnnotations]）同样随定义刷新：
      *   内置服务器是应用自身代码，其可信度由预置定义下发，而不是用户对
-     *   第三方服务器的信任决定（存量条目升级后自动拿到 true）；
+     *   第三方服务器的信任决定（存量条目升级后自动拿到 true）；且**只升不降**
+     *   （[preservedTrustAnnotations]）—— 既有条目已受信任时，任何按定义重建
+     *   都不会把它静默降回未信任；
      * - 同名条目是用户自建（HTTP/SSE/STDIO）→ 不动它（绝不劫持用户配置）。
      */
     suspend fun ensureBuiltinServer(config: McpServerConfig): Result<Unit> {
@@ -538,7 +540,12 @@ class McpManager(
                     Exception("服务器 '${config.name}' 已被用户自建为 ${existing.transport}，不覆盖用户配置")
                 )
             }
-            val merged = existing?.let { config.copy(enabled = it.enabled) } ?: config
+            val merged = existing?.let {
+                config.copy(
+                    enabled = it.enabled,
+                    trustAnnotations = preservedTrustAnnotations(config, it)
+                )
+            } ?: config
             runCatching {
                 configs[config.name] = merged
                 saveConfigsLocked()
@@ -575,7 +582,8 @@ class McpManager(
      * （BUILTIN 校验会拒绝沙箱配置，所以另开方法）：
      * - 无同名条目 → 写入 [config]（预置默认 enabled=false，只预置不连接）；
      * - 同名条目已是沙箱条目 → 按传入定义刷新 command/args，但**保留用户
-     *   enabled 偏好**（用户手动启用的不会被重新关掉，反之亦然）；
+     *   enabled 偏好**（用户手动启用的不会被重新关掉，反之亦然）与已有的
+     *   注解信任决定（[preservedTrustAnnotations]，只升不降）；
      * - 同名条目是用户自建（runInSandbox=false 的宿主 STDIO/远端条目）→
      *   不动它并返回 failure（防劫持：绝不把用户配置悄悄改写成沙箱形态）。
      */
@@ -587,7 +595,13 @@ class McpManager(
                     Exception("服务器 '${config.name}' 已被用户自建为非沙箱条目（runInSandbox=false），不覆盖用户配置")
                 )
             }
-            val merged = existing?.let { config.copy(enabled = it.enabled) } ?: config
+            // 用户对该第三方服务器做出的信任决定不随预置定义的重放而丢失
+            val merged = existing?.let {
+                config.copy(
+                    enabled = it.enabled,
+                    trustAnnotations = preservedTrustAnnotations(config, it)
+                )
+            } ?: config
             runCatching {
                 configs[config.name] = merged
                 saveConfigsLocked()
@@ -768,6 +782,29 @@ class McpManager(
                 SANDBOX_REQUEST_TIMEOUT_MS
             } else {
                 McpClient.HOST_STDIO_REQUEST_TIMEOUT_MS
+            }
+
+        /**
+         * 按预置定义重建既有配置时的注解信任取值（安全加固的单一规则）。
+         *
+         * - **同一台服务器重建**（传输形态相同）：信任只升不降 —— 定义为 true 或
+         *   既有条目已为 true 即保留，两边都未受信任才是 false。
+         *   内置 BUILTIN 条目的定义置 true，重建后恒为受信任；未来若某个调用方
+         *  （启动预置 / Fusion 激活 / UI 重建）漏写了
+         *   [McpServerConfig.trustAnnotations]，已受信任的存量条目不会被它
+         *   静默降回未信任。第三方条目（沙箱预置、官方远程 MCP 的工具集弹窗
+         *   等）定义默认 false，用户在编辑对话框里打开的信任决定不随重建丢失。
+         * - **换了一种传输 = 换了一台服务器**（如把内置条目改写成远端端点）：
+         *   既有信任不得带到新服务器上，只看定义。
+         *
+         * @param definition 本次用来重建的预置定义。
+         * @param existing 既有条目；null（首次写入）= 只看定义。
+         */
+        fun preservedTrustAnnotations(definition: McpServerConfig, existing: McpServerConfig?): Boolean =
+            if (existing == null || definition.transport != existing.transport) {
+                definition.trustAnnotations
+            } else {
+                definition.trustAnnotations || existing.trustAnnotations
             }
 
         /**
