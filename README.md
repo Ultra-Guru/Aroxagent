@@ -6,7 +6,7 @@
 
 <img src="docs/assets/banner.svg" alt="Aroxagent — 把整个 AI 编码工作台装进一部 Android 手机" width="1200"/>
 
-<a href="#quickstart"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&amp;weight=600&amp;size=18&amp;pause=1200&amp;color=00C2D1&amp;center=true&amp;vCenter=true&amp;width=940&amp;height=76&amp;lines=Code.+Compile.+Browse.+Remember.+%E2%80%94+entirely+on+one+device.;251+tools+%C2%B7+3+agent+modes+%C2%B7+PRoot+Ubuntu+24.04+%C2%B7+apex-kit-memory;No+server.+No+PC.+Bring+your+own+LLM." alt="Android Guru Agent — typing"/></a>
+<a href="#quickstart"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&amp;weight=600&amp;size=18&amp;pause=1200&amp;color=00C2D1&amp;center=true&amp;vCenter=true&amp;width=940&amp;height=76&amp;lines=Code.+Compile.+Browse.+Remember.+%E2%80%94+entirely+on+one+device.;313+tools+%C2%B7+3+agent+modes+%C2%B7+PRoot+Ubuntu+24.04+%C2%B7+apex-kit-memory;No+server.+No+PC.+Bring+your+own+LLM." alt="Android Guru Agent — typing"/></a>
 
 # Aroxagent
 
@@ -33,7 +33,7 @@ MCP × 技能 × 市场 × 插件四层扩展 —— 全部跑在一台手机上
 <img src="https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.3.21"/>
 <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"/>
 <a href="#tools"><img src="https://img.shields.io/badge/🧰_内置工具-313-00C2D1" alt="313 Tools"/></a>
-<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4154_个_JVM_用例-2EA44F" alt="Tests"/></a>
+<a href="#testing"><img src="https://img.shields.io/badge/🧪_测试-4027_个_JVM_用例-2EA44F" alt="Tests"/></a>
 <a href="#architecture"><img src="https://img.shields.io/badge/📦_Gradle_模块-22-8A2BE2" alt="22 Modules"/></a>
 <a href="#license"><img src="https://img.shields.io/badge/🪶_license-UGRL_v1.0·受限使用-red" alt="License: UGRL v1.0 restricted"/></a>
 
@@ -403,7 +403,7 @@ ComposeFoundry 独立工程：
 
 ```text
 Aroxagent/
-├── app/                       # 主 APK（applicationId com.apex.agent）：
+├── app/                       # 主 APK（applicationId com.arox.agent）：
 │                              #   Agent UI + 编排接入 + 313 个工具注册点(di/ 10 文件)
 ├── core/
 │   ├── agent-engine/          # 编排内核：状态机 / Plan 图 / AskUser / 压缩门 / 思考控制
@@ -462,12 +462,13 @@ flowchart TB
 ## 🔧 工具全景（313 个静态注册）
 
 <details open>
-<summary><b>📦 按能力域分组（数字由 <code>scripts/mcode_baseline.py</code> 从源码推导，写入 <code>docs/mcode-baseline.json</code>；各项相加 = 251）</b></summary>
+<summary><b>📦 按能力域分组（数字由 <code>scripts/mcode_baseline.py</code> 从源码推导，写入 <code>docs/mcode-baseline.json</code>；各项相加 = 313）</b></summary>
 
 | 能力域 | 数量 | 代表能力 |
 |--------|-----:|----------|
 | 📱 设备与 App 控制 | 41 | a11y 语义交互（UiTap/UiSwipe/UiDump）/ App 装卸启停 / 快捷方式定义与运行 / 通知与传感器 / 截图 / 剪贴板 / 系统设置 |
 | 🌐 浏览器自动化 | 32 | navigate / click / input / snapshot / tabs / execute_js / 网络日志 / 布局分析（内核由 apex-kit-browser 提供） |
+| 👥 Agent 集群 | 62 | Agent 集群工作面：集群工具族 / 槽位代理 / 运行时与认知循环（与 Coding 模式隔离） |
 | 🖥️ 终端与 Linux | 30 | C++ PTY 会话族 / 结构化 `terminal exec` / Ubuntu 生命周期 / 包管理 / tmux / 环境诊断与自修复 |
 | 🧠 编排、自省与配置 | 30 | AskUser 桥 / 目录元工具 / 能力自省报告 / 上下文检索 / DCP 设备控制面 / Agent 与模型配置 |
 | 🧩 MCP / 技能 / 扩展 / Fusion | 24 | 技能装卸热重载 / 扩展模型七件套 / FusionBundle 五件套 / MCP 连接与调用 / 市场搜索 |
@@ -481,7 +482,6 @@ flowchart TB
 | 🔐 金库与连接器 | 6 | 安全剪贴板金库（VaultAgent）/ IM 连接器 |
 | 🌍 Web 与搜索 | 4 | WebFetch / WebSearch（SearxNG 本地优先链）/ HttpRequest / DownloadFile |
 | 🖱️ Shell | 1 | 三级权限链 ShellExecute（流式输出） |
-| 🧩 Agent 集群 | 62 | 只在集群页面的私有注册表，永不进 Coding 全局表 |
 | **合计** | **313** | 另有 MCP 服务器工具 / 技能贡献工具 / 插件 APK 工具为**运行时动态注册**，不计入 |
 
 </details>
@@ -589,7 +589,7 @@ cd Aroxagent
 <a id="testing"></a>
 ## 🧪 测试与质量保障
 
-**core 模块 4154 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
+**core 模块 4027 个 JVM `@Test` 用例**（脚本口径 `docs/mcode-baseline.json`，不含 androidTest）+ 8 个仪器测试文件 +
 三道静态门禁（CI / Quality Gate / Guard Rails）：
 
 | 模块 | 测试文件 | 亮点 |
@@ -693,7 +693,7 @@ changelog 工具链）· `keystore/`（签名）· `promo/`（宣传视频）· 
 ```
 
 文法容错（空白容忍、畸形降级为 `Unknown` 原样转发），解析与路由在纯 JVM 包
-`com.apex.agent.slash` 实现（独立可测，4 个测试类锁定行为）。
+`com.arox.agent.slash` 实现（独立可测，4 个测试类锁定行为）。
 
 </details>
 
