@@ -1,6 +1,6 @@
 package com.arox.agent.di
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +12,7 @@ import org.junit.Test
 class InteractiveLaunchWiringTest {
 
     @Test
-    fun `interactive command is refused with Error prefix and the executor is not called`() = runBlocking<Unit> {
+    fun `interactive command is refused with Error prefix and the executor is not called`() = runTest {
         var executed = 0
         val gated = gateInteractiveShell { _, _ -> executed++; "输出" }
         for (cmd in listOf("python3", "vim notes.txt", "tail -f app.log")) {
@@ -24,7 +24,7 @@ class InteractiveLaunchWiringTest {
     }
 
     @Test
-    fun `normal command reaches the executor unchanged`() = runBlocking<Unit> {
+    fun `normal command reaches the executor unchanged`() = runTest {
         val seen = ArrayList<Pair<String, Int>>()
         val gated = gateInteractiveShell { command, timeoutSec -> seen.add(command to timeoutSec); "输出" }
         for (cmd in listOf("python3 app.py", "tail -n 20 app.log", "ls -la")) {

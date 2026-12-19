@@ -10,6 +10,7 @@ import com.arox.agent.platform.TerminalExec.SpawnRequest
 import com.arox.agent.platform.TerminalExec.SpawnedCommand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -89,7 +90,7 @@ class TerminalExecToolTest {
         assertEquals("", o["stdout"]!!.jsonPrimitive.content)
     }
 
-    @Test fun `interactive program is refused before the approval gate and nothing executes`() = runBlocking<Unit> {
+    @Test fun `interactive program is refused before the approval gate and nothing executes`() = runTest {
         var gateAsked = false
         val tool = TerminalExecTool(
             engine = scriptedEngine(),
@@ -107,7 +108,7 @@ class TerminalExecToolTest {
         assertEquals(false, o["timed_out"]!!.jsonPrimitive.boolean)
     }
 
-    @Test fun `scripted runs still reach the engine for non-interactive commands`() = runBlocking<Unit> {
+    @Test fun `scripted runs still reach the engine for non-interactive commands`() = runTest {
         val tool = TerminalExecTool(engine = scriptedEngine(), approvalGate = { _, _ -> null })
         for (cmd in listOf("python3 app.py", "tail -n 5 log", "echo")) {
             val o = Json.parseToJsonElement(tool.invoke("{\"command\":\"$cmd\"}")).jsonObject

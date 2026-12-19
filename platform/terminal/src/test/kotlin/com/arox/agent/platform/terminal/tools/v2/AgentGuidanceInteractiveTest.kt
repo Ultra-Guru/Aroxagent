@@ -133,7 +133,7 @@ class AgentGuidanceInteractiveTest {
         rejects("sudo -E python3")
         rejects("export A=1; node")
         rejects("cd /tmp && vim x.txt")
-        rejects("for f in *.txt; do less \"$f\"; done")
+        rejects("for f in *.txt; do less \"\$f\"; done")
         rejects("echo start\ntail -f log\n")
         allows("FOO=1 python3 app.py")
         allows("sudo apt-get install -y ripgrep")
@@ -150,7 +150,7 @@ class AgentGuidanceInteractiveTest {
         allows("""python3 -c "import os; print(os.getcwd())"""")
         allows("""git commit -m "docs; less is more" """)
         allows("""echo "(man) top" """)
-        allows("echo $(which python3)")
+        allows("echo \$(which python3)")
         allows("echo `date`")
     }
 
