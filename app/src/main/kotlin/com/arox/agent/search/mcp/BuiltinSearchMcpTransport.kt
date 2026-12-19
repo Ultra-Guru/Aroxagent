@@ -51,7 +51,10 @@ object BuiltinSearchMcpServer {
         transport = McpTransport.BUILTIN,
         enabled = true,
         // #197 市场分级：联网搜索归属 Agent 工位（全能智能体的通识能力）
-        scope = "agent"
+        scope = "agent",
+        // 进程内 transport 的工具注解由本文件的搜索实现自报 —— 是应用
+        // 自身代码而非第三方服务器，只读声明可信（McpAnnotationTrust）。
+        trustAnnotations = true
     )
 }
 

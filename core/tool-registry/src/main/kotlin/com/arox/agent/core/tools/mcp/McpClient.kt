@@ -350,7 +350,9 @@ class McpClient(
                     // 出现 "MCP server/null"，模型跟随幻觉调用 null。视为缺席。
                     // annotations（2026-11 确认疲劳修复）：保留服务器声明的
                     // readOnlyHint / destructiveHint / title —— 旧实现整段丢弃，
-                    // 检索类工具也被当「副作用未知」一律弹窗。
+                    // 检索类工具也被当「副作用未知」一律弹窗。注解在此只是
+                    // 原样解析：是否采信由服务器的 trustAnnotations 决定
+                    // （见 McpAgentTool，未受信任服务器的只读声明不生效）。
                     val ann = obj["annotations"]?.jsonObject
                     allTools += McpToolDef(
                         name = obj["name"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -626,6 +628,22 @@ data class McpServerConfig(
      * memory / thinking / search / memory-sandbox → agent。
      */
     val scope: String = "all",
+
+    /**
+     * 服务器注解信任开关（安全硬化）：是否信任该服务器在 tools/list 里自报的
+     * `annotations.readOnlyHint`（只读 → 免确认 + 幂等重试）。
+     *
+     * MCP 规范明言工具注解是**未受信任的提示**，客户端不应基于未受信任服务
+     * 器的注解做工具使用决策 —— 任何服务器都能给任意工具标 readOnlyHint=true
+     * 换取免确认执行与盲重试。默认 false：市场安装 / 导入 / 自建 / 沙箱预置
+     * 一律不采信，其全部工具按「未知远端能力」处理（非只读、非幂等、不盲
+     * 重试、进确认面）；用户在市场编辑对话框显式打开后才按声明放行只读工具。
+     * App 自带的进程内 BUILTIN 服务器是应用自身代码，由预置定义置 true。
+     * 旧配置 JSON 无此字段 → 反序列化为 false（向后兼容）。必须是 data
+     * class 的最后一个属性（既有位置参数调用点与旧序列化形态不受影响）。
+     * 快照语义同 [scope]：工具注册时读入，改动在下次重连后生效。
+     */
+    val trustAnnotations: Boolean = false,
 ) {
     /** 列表/日志用的一行摘要：stdio 显示命令，远端显示 URL。 */
     fun endpointSummary(): String = when (transport) {
@@ -670,12 +688,14 @@ data class McpToolDef(
     val name: String,
     val description: String,
     val inputSchema: String,
-    /** 服务器声明的能力注解（MCP 规范 tools/list 的 annotations 字段）。
+    /**
+     * 服务器声明的能力注解（MCP 规范 tools/list 的 annotations 字段）。
      *
-     * null = 服务器未声明（保持旧保守行为）；非空则供 [McpAgentTool]
-     * 映射进 ToolMetadata —— readOnlyHint=true 的检索类工具不再进确认
-     * 弹窗（旧实现一律「MEDIUM 且非只读」= 每颗 MCP 工具都弹窗，一个
-     * 30 工具服务器 = 30 次弹窗，确认疲劳的根因）。
+     * null = 服务器未声明（保持旧保守行为）。非空值**不直接生效**：只有
+     * [McpServerConfig.trustAnnotations] 为 true 的服务器，其 readOnlyHint 才由
+     * [McpAgentTool] 映射进 ToolMetadata（只读检索类工具免确认 + 幂等重试）；
+     * 未受信任的服务器一律按非只读、非幂等处理，自报的只读声明只体现在工具
+     * 描述的提示里（MCP 规范：注解是未受信任的提示）。
      */
     val readOnlyHint: Boolean? = null,
     val destructiveHint: Boolean? = null,

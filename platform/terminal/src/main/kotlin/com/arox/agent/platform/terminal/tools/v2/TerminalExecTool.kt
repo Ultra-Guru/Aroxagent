@@ -116,17 +116,16 @@ class TerminalExecTool(
         // effectiveCwd 先行解析：审批弹窗需要「将在哪个目录执行」（v3：双模式下
         // 用户必须能分辨命令跑在哪个根，裸命令字符串不足以支撑授权决策）。
         val effectiveCwd = input.cwd ?: defaultCwd?.invoke()
+        // ── E6（代码强制）：交互式程序不走一次性执行 ──
+        // 此前仅靠提示词（Terminal-Use Policy）与本工具描述里的「非交互命令」：
+        // 裸 REPL / 交互式 shell / 全屏 TUI / 跟随输出照样启动，空等到 timeout_ms
+        // 才被杀。判定在审批门之前 —— 不会执行的命令不该先向用户弹确认。
+        AgentGuidance.interactiveLaunchRejection(input.command)?.let { reason ->
+            return gateDenied(input, reason, ERROR_INTERACTIVE_REJECTED)
+        }
         approvalGate?.let { gate ->
             gate(input.command, effectiveCwd)?.let { reason ->
-                return Output(
-                    stdout = "", stderr = reason, exitCode = GATE_DENIED_EXIT,
-                    durationMs = 0, truncated = false, timedOut = false, killed = false,
-                    stdoutBytesTotal = 0, stderrBytesTotal = 0,
-                    stdoutTruncated = false, stderrTruncated = false,
-                    ansiMode = input.ansi.name.lowercase(), ansiSequencesRemoved = 0,
-                    channel = engine.channel, stderrSeparated = true,
-                    envApplied = false, cwd = input.cwd, error = "permission_denied"
-                )
+                return gateDenied(input, reason, "permission_denied")
             }
         }
 
@@ -187,6 +186,20 @@ class TerminalExecTool(
         val out = execute(input)
         return serializeOutput(out)
     }
+
+    /**
+     * 门禁 / 交互式拒绝的统一形态：exit 126（未能启动执行）、零耗时、原因进 stderr、
+     * [error] 给出类别。进程没有启动，`engine` 不会被调用。
+     */
+    private fun gateDenied(input: Input, reason: String, error: String): Output = Output(
+        stdout = "", stderr = reason, exitCode = GATE_DENIED_EXIT,
+        durationMs = 0, truncated = false, timedOut = false, killed = false,
+        stdoutBytesTotal = 0, stderrBytesTotal = 0,
+        stdoutTruncated = false, stderrTruncated = false,
+        ansiMode = input.ansi.name.lowercase(), ansiSequencesRemoved = 0,
+        channel = engine.channel, stderrSeparated = true,
+        envApplied = false, cwd = input.cwd, error = error
+    )
 
     /** 参数解析（invoke / invokeStreaming 共用；防御式钳制不变）。 */
     private fun parseInput(json: kotlinx.serialization.json.JsonObject): Input {
@@ -373,6 +386,8 @@ class TerminalExecTool(
 
     companion object {
         const val GATE_DENIED_EXIT = 126
+        /** E6：交互式程序在一次性执行里被拒（区别于 permission_denied —— 不需要用户放行）。 */
+        const val ERROR_INTERACTIVE_REJECTED = "interactive_program_rejected"
         const val SPAWN_FAILED_EXIT = 126
         const val DEFAULT_TIMEOUT_MS = 30_000L
         const val MIN_TIMEOUT_MS = 1_000L

@@ -249,19 +249,29 @@ data class FusionMcpServerRef(
     val role: String = ""
 ) {
     /** 转换为既有 McpServerConfig（激活器连接用 —— 聚合复用不重建）。 */
-    fun toMcpServerConfig(): McpServerConfig = McpServerConfig(
-        name = serverId,
-        url = url,
-        transport = runCatching { McpTransport.valueOf(transport.trim().uppercase()) }
-            .getOrDefault(McpTransport.BUILTIN),
-        enabled = enabled,
-        command = command,
-        args = args,
-        env = env,
-        runInSandbox = runInSandbox,
-        headers = headers,
-        scope = scope
-    )
+    fun toMcpServerConfig(): McpServerConfig {
+        // 解析失败的未知传输串回退 BUILTIN（历史口径保持不变；该形态没有
+        // 注册工厂，握手即失败，不会有任何工具注册）。
+        val resolvedTransport = runCatching { McpTransport.valueOf(transport.trim().uppercase()) }
+            .getOrDefault(McpTransport.BUILTIN)
+        return McpServerConfig(
+            name = serverId,
+            url = url,
+            transport = resolvedTransport,
+            enabled = enabled,
+            command = command,
+            args = args,
+            env = env,
+            runInSandbox = runInSandbox,
+            headers = headers,
+            scope = scope,
+            // 注解信任（安全硬化）：BUILTIN = 进程内 transport，工厂只可能是
+            // App 自己注册的内置实现（代码在二进制里，是应用自身代码）→ 可信；
+            // STDIO / HTTP / SSE 是包里引用的第三方进程或端点 → 一律不信任，
+            // 用户想放行只读声明需到市场编辑对话框手动打开。
+            trustAnnotations = resolvedTransport == McpTransport.BUILTIN
+        )
+    }
 }
 
 /**

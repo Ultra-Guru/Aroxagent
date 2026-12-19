@@ -130,7 +130,8 @@ fun EditMcpDialog(
  *   跟随可用性；
  * - initial != null → 编辑模式：名称锁定（锁定原因见 [EditMcpDialog]），全部字段
  *   预填，保留原 enabled 偏好与工位 scope（#206 修复：旧实现编辑保存会把
- *   scope 静默重置回 "all"，分级归属丢失）。
+ *   scope 静默重置回 "all"，分级归属丢失），以及注解信任开关
+ * （McpServerConfig.trustAnnotations，见 [McpAnnotationTrustSwitch]）。
  *
  * #206 预检接线：[validate] 非空时按当前草稿实时跑 [McpConfigValidator] ——
  * 错误阻断保存（确认键禁用 + 红字逐条），警告以次要色提示（可保存）。
@@ -168,6 +169,10 @@ private fun McpConfigFormDialog(
         mutableStateOf(if (isEdit) (initial?.runInSandbox ?: false) else sandboxAvailable)
     }
 
+    // 注解信任开关（安全硬化）：编辑模式预填原值；添加模式默认关 ——
+    // 第三方服务器自报的只读声明默认不采信（见 McpAnnotationTrustSwitch）。
+    var trustAnnotations by remember { mutableStateOf(initial?.trustAnnotations ?: false) }
+
     val nameValid = name.trim().isNotBlank() && !name.trim().contains(Regex("[\"\\\\\\n]"))
     val isStdio = transport == McpTransport.STDIO
     val commandValid = command.trim().isNotBlank()
@@ -191,7 +196,9 @@ private fun McpConfigFormDialog(
         // 编辑模式保留导入路径写入的自定义请求头
         headers = initial?.headers ?: emptyMap(),
         // #206 修复：保留工位 scope（旧实现丢失后分级归属被打回 all）
-        scope = initial?.scope ?: "all"
+        scope = initial?.scope ?: "all",
+        // 注解信任开关随表单保存（旧实现逐字段重建配置，不带上就会被重置）
+        trustAnnotations = trustAnnotations
     )
 
     // #206 预检：错误阻断保存；警告仅展示。编辑模式下名称锁定，重名检测对
@@ -330,6 +337,12 @@ private fun McpConfigFormDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
+                // 注解信任开关：添加 / 编辑共用，默认关（仅影响确认频率）。
+                McpAnnotationTrustSwitch(
+                    checked = trustAnnotations,
+                    onCheckedChange = { trustAnnotations = it }
+                )
 
                 // #206 预检结果：错误红字逐条（阻断保存），警告次要色（可保存）。
                 if (findings.isNotEmpty()) {

@@ -197,6 +197,10 @@
     <string name="market_mcp_sandbox_desc">命令将在内嵌 Ubuntu 环境中执行（本地命令建议开启——Android 宿主没有 npx/node）</string>
     <string name="market_mcp_sandbox_unavailable">需先安装 Ubuntu 环境</string>
 
+    <!-- ═══ 对话框 · 添加/编辑 MCP · 注解信任（安全加固） ═══ -->
+    <string name="market_mcp_trust_annotations_label">信任此服务器自报的「只读」声明</string>
+    <string name="market_mcp_trust_annotations_desc">只影响询问确认的频率（默认权限档）：关闭时该服务器的每个工具每个会话至少确认一次；开启后其自报「只读」的工具免确认执行并自动重试。仅对信任的服务器开启。</string>
+
     <!-- ═══ 对话框 · 导入 MCP 配置 ═══ -->
     <string name="market_mcp_import_dialog_title">导入 MCP 配置</string>
     <string name="market_mcp_paste_label">粘贴 mcpServers JSON</string>
