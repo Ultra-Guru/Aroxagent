@@ -256,6 +256,34 @@ internal suspend fun ApexAgentEngine.executeToolCallStreamingCore(
         )
     )
 
+    // E2（代码强制）：同一条失败调用不再重放 —— 自上次任何成功以来，同一条调用
+    // 已失败达到阈值时不再执行，直接回结构化失败。只读 / 幂等工具不经此门
+    //（轮询 / 等待类的重复调用是合法的）；元数据解析不到时保持旧行为。
+    if (toolRegistry.getTool(toolCall.name)?.metadata?.annotations?.retrySafe == false) {
+        val blocked = resilience.failingCallGate.screen(registryToolId, toolCall.arguments)
+        if (blocked != null) {
+            AppLogger.instance.warn(
+                LogCategory.TOOL, "ApexAgentEngine",
+                "重复失败调用被闸门拦下（${toolCall.name}）"
+            )
+            emit(AgentEvent.ToolOutputChunk(callId = toolCall.id, chunk = blocked))
+            emit(
+                AgentEvent.ToolCallComplete(
+                    callId = toolCall.id,
+                    toolName = toolCall.name,
+                    arguments = toolCall.arguments,
+                    output = blocked,
+                    fullOutput = blocked,
+                    success = false,
+                    durationMs = 0L,
+                    origin = originInfo.origin,
+                    originLabel = originInfo.label
+                )
+            )
+            return ToolExecutionOutcome(blocked, false, registryToolId)
+        }
+    }
+
     val toolStart = System.currentTimeMillis()
     val outputBuilder = StringBuilder()
 
@@ -506,6 +534,9 @@ internal suspend fun ApexAgentEngine.finalizeToolCallOutcome(
     resilience.onToolCallOutcome(toolCall.name, outcome.success)?.let {
         deferSystemNote(it)
     }
+
+    // E2：重复失败调用闸门结算（每个逻辑调用一次；拦下的调用也记一次失败）。
+    resilience.failingCallGate.record(outcome.registryToolId, toolCall.arguments, outcome.success)
 
     // 截断后的结果存入历史（节省后续 token）。
     // #831：定界信封 —— 信封包住 smartTruncate **之后**的最终文本（先包后

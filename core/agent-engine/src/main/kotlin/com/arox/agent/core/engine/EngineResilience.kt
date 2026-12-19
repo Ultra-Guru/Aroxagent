@@ -37,6 +37,8 @@ class EngineResilienceGuard(
     private val classifier: FailureClassifier = FailureClassifier(),
     private val random: Random = Random.Default
 ) {
+    /** 「同一条失败调用不再重放」闸门（见 FailingCallGate）；随 [resetForTask] 复位。 */
+    internal val failingCallGate = FailingCallGate()
 
     // ── 任务级重试预算（每个 execute() 任务重置）──
     private var llmRetriesUsed = 0
@@ -56,6 +58,8 @@ class EngineResilienceGuard(
 
     /** 新任务开始：清零全部预算（引擎 execute() 入口调用）。 */
     fun resetForTask() {
+        // 重复失败调用闸门：新任务清空连败窗口并取用当前策略阈值。
+        failingCallGate.reset(policy.maxIdenticalFailingCalls)
         llmRetriesUsed = 0
         emptyRetriesUsed = 0
         toolRetriesUsed = 0
@@ -252,7 +256,12 @@ data class EngineResiliencePolicy(
     /** 连续工具失败达到该次数 → 注入换路提示。 */
     val consecutiveToolFailureThreshold: Int = 3,
     /** 每任务换路提示注入上限（防死循环）。 */
-    val maxRecoveryPrompts: Int = 3
+    val maxRecoveryPrompts: Int = 3,
+    /**
+     * 自上次任何成功以来，同一条调用（工具 + 实参相同）失败达到该次数后不再执行
+     * （[FailingCallGate]，执行前拦截并回结构化失败）。只读 / 幂等工具不经此门。
+     */
+    val maxIdenticalFailingCalls: Int = FailingCallGate.DEFAULT_MAX_IDENTICAL_FAILURES
 ) {
     companion object {
         /**
@@ -291,7 +300,8 @@ data class EngineResiliencePolicy(
             maxEmptyResponseRetries = 0,
             toolRetryPolicy = RetryPolicy.DISABLED,
             consecutiveToolFailureThreshold = Int.MAX_VALUE,
-            maxRecoveryPrompts = 0
+            maxRecoveryPrompts = 0,
+            maxIdenticalFailingCalls = Int.MAX_VALUE
         )
 
         /** 测试用：零退避零抖动。 */
