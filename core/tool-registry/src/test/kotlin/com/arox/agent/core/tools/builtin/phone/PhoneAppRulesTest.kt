@@ -220,8 +220,8 @@ class PhoneAppRulesTest {
         assertEquals("com.example.notes", first.appLabel)
         assertEquals("tap (10,20)", first.actionLabel)
         assertEquals(PhoneActionGate.CONFIRM_TIMEOUT_MS, first.timeoutMs)
-        // 输入步骤先观察（密码判定）→ 带显示名；弹窗看到输入预览
-        assertEquals("笔记", port.confirmRequests[1].appLabel)
+        // 输入步骤先观察（密码判定）→ 弹窗里带显示名（显示名 + 包名）；并给出输入预览
+        assertEquals("笔记 (com.example.notes)", port.confirmRequests[1].appLabel)
         assertEquals("type \"你好\"", port.confirmRequests[1].actionLabel)
     }
 
