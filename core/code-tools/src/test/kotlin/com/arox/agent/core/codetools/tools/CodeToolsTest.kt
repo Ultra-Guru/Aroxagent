@@ -44,6 +44,17 @@ class CodeToolsTest {
     }
 
     @Test
+    fun `read treats a utf8 bom file as text, not binary`() = runTest {
+        val root = tmp.newFolder("ws")
+        File(root, "bom.txt").writeText("\uFEFFhello bom")
+
+        val result = CodeReadTool(roots(root)).executeSafe("""{"path": "bom.txt"}""")
+
+        assertTrue(result.render(), result.isSuccess)
+        assertTrue(result.render(), result.render().contains("1: \uFEFFhello bom"))
+    }
+
+    @Test
     fun `read missing file suggests similar names`() = runTest {
         val root = tmp.newFolder("ws")
         File(root, "MainActivity.kt").writeText("x")

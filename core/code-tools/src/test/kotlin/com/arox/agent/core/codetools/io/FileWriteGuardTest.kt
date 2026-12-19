@@ -129,6 +129,8 @@ class FileWriteGuardTest {
         val f = File(root, "big.txt")
         f.writeText("x".repeat(5 * 1024 * 1024)) // > 4MB MAX_FILE_BYTES
         val tool = CodeWriteTool(roots(root))
+        // 5MB 仍在 CodeRead 的可读上限内（超出上限的文件才免查账），所以先读一次。
+        readFirst(root, "big.txt")
 
         val out = tool.executeSafe(
             """{"path": "big.txt", "content": "small now", "overwrite": true}"""

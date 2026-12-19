@@ -285,13 +285,22 @@ class CodeReadTool(
         val bytes = ByteArray(minOf(file.length(), 8192L).toInt())
         val read = file.inputStream().use { it.read(bytes) }
         if (read <= 0) return false
+        // UTF-8 BOM（EF BB BF）是文本标记而不是垃圾字节：按有符号字节比较时这三个
+        // 负值会被算成「不可打印」，带 BOM 的源码 / 配置文件因此被误判成二进制而
+        // 读不出来（也导致带 BOM 的文件永远过不了「先读后改」的查账）。
+        var start = 0
+        if (read >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        ) {
+            start = 3
+        }
         var unprintable = 0
-        for (i in 0 until read) {
+        for (i in start until read) {
             val b = bytes[i]
             if (b == 0.toByte()) return true
             if (b < 0x09 || (b in 0x0e..0x1f)) unprintable++
         }
-        return unprintable.toDouble() / read > 0.30
+        return unprintable.toDouble() / (read - start) > 0.30
     }
 
     private fun formatSize(bytes: Long): String = when {
