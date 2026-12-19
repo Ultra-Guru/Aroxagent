@@ -9,12 +9,12 @@ TARGETS=(
   "core/cluster-cognition/src/main"
   "core/cluster-tools/src/main"
   "core/cluster-engine/src/main"
-  "app/src/main/kotlin/com/apex/agent/cluster"
-  "app/src/main/kotlin/com/apex/agent/ui/screen/cluster"
+  "app/src/main/kotlin/com/arox/agent/cluster"
+  "app/src/main/kotlin/com/arox/agent/ui/screen/cluster"
 )
 
 # 禁止出现在集群代码里的符号（思考档位体系 + /logic 命令体系 + 其实现类）
-FORBIDDEN_IMPORT='com\.apex\.agent\.(slash|thinking)\.'
+FORBIDDEN_IMPORT='com\.arox\.agent\.(slash|thinking)\.'
 FORBIDDEN_SYMBOL='(CodeThinkingLevel|ThinkingLevel|DeepThinkingLevel|AdaptiveThinkingSelector|ThinkingSignalAnalyzer|LoomTurnMachine|CourierLegDispatcher|ThinkingLine|LogicCommand)'
 
 fail=0

@@ -6,10 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.apex.agent.plugin.workflow"
+    namespace = "com.arox.agent.plugin.workflow"
     compileSdk = 36
 
     defaultConfig {
+        // 与主应用同理：已发布的插件身份保持不变，才能覆盖升级旧安装（docs/package-rename.md）。
         applicationId = "com.apex.agent.plugin.workflow"
         minSdk = 26
         targetSdk = 35

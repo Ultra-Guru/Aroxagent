@@ -30,7 +30,7 @@ val releaseSigningReady: Boolean =
         !releaseKeyPassword.isNullOrBlank()
 
 android {
-    namespace = "com.apex.agent"
+    namespace = "com.arox.agent"
     compileSdk = 36
 
     // ═══ 发布签名（S-01：凭据 fail-closed，keystore 不入库）══════════════════
@@ -69,6 +69,11 @@ android {
     }
 
     defaultConfig {
+        // applicationId 是应用在系统里的身份（数据目录 / 升级覆盖 / Shizuku 与权限授予的
+        // 归属），一旦发布即不可更改：改了就是另一个应用，老版本无法覆盖升级，
+        // Ubuntu rootfs / 工作区 / 保险库 / 记忆全部留在旧目录且无权读取。
+        // 代码包名与 namespace 已统一为 com.arox.agent（见 docs/package-rename.md）；
+        // 这里保留已发布的身份，保证既有用户的升级链不断。
         applicationId = "com.apex.agent"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
