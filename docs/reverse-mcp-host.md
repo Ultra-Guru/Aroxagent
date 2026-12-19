@@ -46,11 +46,11 @@ app/
 技术选型：`ServerSocket` + 协程 + `kotlinx.serialization`。调研过的开源
 AndroidMCP 类项目（维护差、无权限门控）不满足安全要求，故深度自研。
 
-## 3. 协议子集（streamable HTTP, MCP 2024-11-05）
+## 3. 协议子集（streamable HTTP，握手修订版 2025-11-25）
 
 | 客户端动作 | Host 行为 |
 |---|---|
-| `POST /mcp`（JSON-RPC `initialize`） | 200 + `result{protocolVersion:"2024-11-05", capabilities{tools{listChanged:false}}, serverInfo{...}}`，响应头带 `Mcp-Session-Id` |
+| `POST /mcp`（JSON-RPC `initialize`） | 200 + `result{protocolVersion:<协商结果>, capabilities{tools{listChanged:false}}, serverInfo{...}}`，响应头带 `Mcp-Session-Id`（协商规则见 §7「initialize 响应」） |
 | `POST /mcp`（`notifications/initialized` 等通知） | 202 Accepted 空体（通知不回 JSON-RPC 响应） |
 | `POST /mcp`（`tools/list`，须带会话头） | 200 + `result{tools:[{name,description,inputSchema}]}`（inputSchema 从 parametersSchema 解析，解析失败回退空对象 schema） |
 | `POST /mcp`（`tools/call {name,arguments}`） | 成功 `result{content:[{type:"text",text}],isError:false}`；业务失败 `isError:true`；未知/未暴露工具 → error `-32602` |
@@ -155,7 +155,17 @@ Claude Desktop 经 `mcp-remote` 连接器接入同一 URL。UI 的「如何连�
 - **工具暴露面（S-04 收窄）**：HIGH 风险工具（删除/卸载/force-stop 族）
   写死永禁；写/执行类工具（写文件/git 提交等非只读副作用）默认不暴露，
   需 `exposeWriteTools` 显式开启；只读工具不受影响；
-- initialize 响应：客户端请求的版本在本主机支持集合内时原样回应，否则回 `2024-11-05`（2026-12 协商修正；本主机的实现仍以 `2024-11-05` streamable HTTP 子集为准）；
+- initialize 响应（协议修订版协商）：客户端请求的修订版在本主机支持集合
+  内时原样回应，否则回最新握手修订版 `2025-11-25`（规范 Lifecycle「Version
+  Negotiation」的服务器侧）。支持集合是全仓事实源 `McpProtocolVersions.SUPPORTED`
+  —— `2025-11-25` / `2025-06-18` / `2025-03-26` / `2024-11-05`，客户端、逆向
+  Host 与全部内置服务器共用，本主机不再自写版本常量。注意传输层是
+  Streamable HTTP（2025-03-26 才有），只会用 HTTP+SSE 的 `2024-11-05` 老客户端
+  仍然连不上（`GET /mcp` → 405）；之后的 `2026-07-28` 修订版取消了 `initialize`
+  握手（无状态，每请求在 `_meta` 里声明版本，服务器须实现 `server/discover`），
+  客户端与本 Host 都尚未实现，双纪元（dual-era）接入是后续工作；
+- 不校验 `MCP-Protocol-Version` 请求头（规范要求服务器对不支持的版本回
+  400；本 Host 只按会话头放行，宽松口径，后续收紧时与上一条一并处理）；
 - serverInfo.version 自 S-04 起由 app 层注入 `BuildConfig.VERSION_NAME`
   （旧常量漂移：1.4.4 vs versionName 1.5）。
 

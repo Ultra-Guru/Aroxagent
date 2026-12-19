@@ -1,6 +1,7 @@
 package com.arox.agent.mcp.builtin.thinking
 
 import com.arox.agent.core.tools.mcp.McpException
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.core.tools.mcp.McpTransportHandle
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -73,7 +74,12 @@ class BuiltinThinkingMcpTransport : McpTransportHandle {
             put("id", id)
             when (method) {
                 "initialize" -> put("result", buildJsonObject {
-                    put("protocolVersion", PROTOCOL_VERSION)
+                    // 协商（事实源 McpProtocolVersions）：请求的修订版受支持 → 原样
+                    // 应答，否则回最新修订版。对端只会是本仓自己的 McpClient。
+                    put(
+                        "protocolVersion",
+                        McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(params))
+                    )
                     putJsonObject("capabilities") { putJsonObject("tools") {} }
                     putJsonObject("serverInfo") {
                         put("name", "thinking-builtin")
@@ -171,7 +177,6 @@ class BuiltinThinkingMcpTransport : McpTransportHandle {
     // ── 工具清单（命名与参数名对齐官方 server-sequential-thinking） ─
 
     private companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         const val METHOD_NOT_FOUND = -32601
 
         val TOOL_NAMES = listOf("sequentialthinking")

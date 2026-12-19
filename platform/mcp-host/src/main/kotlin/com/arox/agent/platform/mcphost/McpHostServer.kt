@@ -1,5 +1,6 @@
 package com.arox.agent.platform.mcphost
 
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.platform.mcphost.http.HttpCodec
 import com.arox.agent.platform.mcphost.http.HttpRequest
 import com.arox.agent.platform.mcphost.http.HttpResponse
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -89,11 +89,19 @@ class McpHostServer(
 ) {
 
     companion object {
-        /** 支持的 MCP 协议版本（spec 2024-11-05 —— streamable HTTP 引入版）。 */
-        const val PROTOCOL_VERSION = "2024-11-05"
-
-        /** 本主机实现的全部协议版本（initialize 协商：命中即原样回应）。 */
-        val SUPPORTED_PROTOCOL_VERSIONS = setOf(PROTOCOL_VERSION)
+        /**
+         * initialize 协商支持的协议修订版（新 → 旧）—— 全仓唯一事实源
+         * [McpProtocolVersions]，本主机不再自写版本常量。
+         *
+         * 客户端请求的版本在此列表内 → 原样应答；否则回
+         * [McpProtocolVersions.LATEST_SUPPORTED]（规范 Lifecycle「Version
+         * Negotiation」的服务器侧）。initialize / tools/list / tools/call 的
+         * 报文在这些修订版之间只是增量可选字段，本主机实现的最小子集对四个
+         * 修订版都合法；传输层是 Streamable HTTP（2025-03-26 起才有），
+         * 只会用 HTTP+SSE 的 2024-11-05 老客户端仍然连不上（GET /mcp → 405）。
+         * 之后的 2026-07-28 取消了 initialize 握手，不在列表内。
+         */
+        val SUPPORTED_PROTOCOL_VERSIONS: List<String> = McpProtocolVersions.SUPPORTED
         const val SERVER_NAME = "android-guru-agent"
 
         /**
@@ -415,9 +423,12 @@ class McpHostServer(
         }
         publishSessions()
         val result = buildJsonObject {
-            // 规范：服务器若支持客户端请求的版本，应原样回应；否则回自身最新版本。
-            // 旧实现恒回 2024-11-05，新客户端会误判协商结果。
-            put("protocolVersion", requestedProtocolVersion(rpc) ?: PROTOCOL_VERSION)
+            // 规范：服务器若支持客户端请求的版本，应原样回应；否则回自身最新版本
+            // （协商规则的事实源是 McpProtocolVersions.negotiate）。
+            put(
+                "protocolVersion",
+                McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(rpc.params))
+            )
             put("capabilities", buildJsonObject {
                 putJsonObject("tools") { put("listChanged", false) }
             })
@@ -437,16 +448,6 @@ class McpHostServer(
             JsonRpc.success(rpc.id, result),
             headers = mapOf("Mcp-Session-Id" to sessionId)
         )
-    }
-
-    /**
-     * 从 initialize 参数读取客户端请求的协议版本；仅当本主机支持该版本时返回它，
-     * 否则返回 null（调用方回 [PROTOCOL_VERSION]）。
-     */
-    private fun requestedProtocolVersion(rpc: RpcRequest): String? {
-        val requested = rpc.params ?: return null
-        val version = (requested["protocolVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return version?.takeIf { it in SUPPORTED_PROTOCOL_VERSIONS }
     }
 
     /** tools/list：白名单工具清单。 */
