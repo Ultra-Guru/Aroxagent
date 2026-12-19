@@ -87,7 +87,8 @@ class McpHostServerTest {
         body: String? = null,
         token: String? = TOKEN,
         session: String? = null,
-        host: String = "127.0.0.1"
+        host: String = "127.0.0.1",
+        headers: Map<String, String> = emptyMap()
     ): Resp {
         val conn = URL("http://$host:$port$path").openConnection() as HttpURLConnection
         conn.requestMethod = method
@@ -95,6 +96,7 @@ class McpHostServerTest {
         conn.readTimeout = 10_000
         token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
         session?.let { conn.setRequestProperty("Mcp-Session-Id", it) }
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
@@ -332,6 +334,43 @@ class McpHostServerTest {
             session = sessionId
         )
         assertEquals(202, resp.status)
+    }
+
+    @Test
+    fun `unsupported MCP-Protocol-Version header yields 400 on a session request`() {
+        val sessionId = initialize()
+        val body = """{"jsonrpc":"2.0","id":7,"method":"tools/list"}"""
+        // 规范：头里的版本无效或不受支持 → 400（含取消了 initialize 握手的 2026-07-28）
+        for (declared in listOf("2099-01-01", "2026-07-28", "not-a-version")) {
+            val resp = http(
+                "POST", "/mcp", body = body, session = sessionId,
+                headers = mapOf(McpProtocolVersions.HEADER to declared)
+            )
+            assertEquals(declared, 400, resp.status)
+            assertTrue(resp.body, resp.body.contains("Unsupported MCP-Protocol-Version"))
+        }
+        // 受支持的版本与不带头的请求照常
+        for (declared in McpProtocolVersions.SUPPORTED) {
+            val ok = http(
+                "POST", "/mcp", body = body, session = sessionId,
+                headers = mapOf(McpProtocolVersions.HEADER to declared)
+            )
+            assertEquals(declared, 200, ok.status)
+        }
+        assertEquals(200, http("POST", "/mcp", body = body, session = sessionId).status)
+    }
+
+    @Test
+    fun `unsupported MCP-Protocol-Version header on a notification yields 400 as an http error`() {
+        val sessionId = initialize()
+        val resp = http(
+            "POST", "/mcp",
+            body = """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+            session = sessionId,
+            headers = mapOf(McpProtocolVersions.HEADER to "2099-01-01")
+        )
+        assertEquals(400, resp.status)
+        assertTrue(resp.body, resp.body.contains("unsupported_protocol_version"))
     }
 
     @Test
