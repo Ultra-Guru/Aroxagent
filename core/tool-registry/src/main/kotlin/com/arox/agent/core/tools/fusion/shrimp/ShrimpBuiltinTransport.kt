@@ -34,11 +34,13 @@ import kotlinx.serialization.json.putJsonObject
 object ShrimpBuiltinMcpServer {
     const val ID = "shrimp"
 
+    /** 进程内 transport 的注解由本文件（应用自身代码）声明 —— 注解可信。 */
     fun config(): McpServerConfig = McpServerConfig(
         name = ID,
         transport = McpTransport.BUILTIN,
         enabled = true,
-        scope = "all"
+        scope = "all",
+        trustAnnotations = true
     )
 }
 

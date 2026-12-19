@@ -83,6 +83,13 @@ v2 定义了工具是什么，v3 让工具在循环里不死，v4 让**工具默
 - `McpToolRegistrar`：挂 `McpManager.SessionListener`（v4 新增）——connect → 发现 → 注册（REPLACE，重连刷新）/ disconnect → 精确注销（服务端工具列表变化不留幽灵）；
 - **McpManager**：新增 `listServerTools(name)` + 会话事件监听（connect/disconnect/remove/disable/断开全部 全路径触发）；
 - 启动自动连接：ApexCoreService 对 `getEnabledConfigs()` 逐台 connect（“配置即生效”，与插件同一哲学；失败不阻断，模型可 `McpConnect` 重试）；
+- **服务器注解信任（2026-12 安全硬化）**：`McpToolRegistrar` 在读 scope 的同一处读
+  `McpServerConfig.trustAnnotations` 并传给 `McpAgentTool`（快照语义，重连生效）。
+  只有受信任的服务器，其自报的 `readOnlyHint` 才映射成只读注解（免确认 + 幂等
+  重试）；未受信任的服务器全部工具保持非只读 / 非幂等，并打
+  `mcp-annotations-untrusted` tag —— 风险门据此把它们送回确认面（服务器级会话
+  放行）。映射的唯一出口是 `McpAnnotationTrust.resolveAnnotations`。背景与用户
+  侧规则见 `docs/mcp-sandbox.md`「服务器注解是未受信任的提示」；
 - 旧三个代理工具（McpList/McpConnect/McpCall）保留为兜底路径。
 
 ### 3.7 强制函数调用（「调用函数」菜单的 v4 语义）

@@ -51,7 +51,10 @@ object BuiltinGithubMcpServer {
         transport = McpTransport.BUILTIN,
         enabled = true,
         // #197 市场分级：GitHub 能力归属 Coding 工位
-        scope = "coding"
+        scope = "coding",
+        // 进程内 transport 的工具注解由本文件的 GitHub 实现自报 —— 是应用
+        // 自身代码而非第三方服务器，只读声明可信（McpAnnotationTrust）。
+        trustAnnotations = true
     )
 }
 
