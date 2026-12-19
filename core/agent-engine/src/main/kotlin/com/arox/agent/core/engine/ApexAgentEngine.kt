@@ -1091,6 +1091,10 @@ class ApexAgentEngine(
                         continue
                     }
 
+                    // E3（代码强制）：改动后未做任何验证就想收尾 → 每任务至多催促一次
+                    //（实现见 EngineVerifyBeforeSuccess.kt；承诺催促优先于它）。
+                    if (nudgeUnverifiedEdits(contentBuilder.toString(), iteration, emit)) continue
+
                     // ═══ v3 GOAL 模式：每轮自然收尾 → 快速模型验收；未达标注入差距
                     // 说明继续跑，达标/轮次耗尽/无目标 → 照常收尾。═══
                     if (config.mode == AgentMode.GOAL && goalCoordinator != null) {
