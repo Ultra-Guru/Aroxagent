@@ -1,8 +1,13 @@
 package com.arox.agent.core.tools.catalog
 
 import com.arox.agent.core.tools.DefaultToolRegistry
+import com.arox.agent.core.tools.McpServerProxyCall
+import com.arox.agent.core.tools.SafeAgentTool
 import com.arox.agent.core.tools.ToolAnnotations
+import com.arox.agent.core.tools.ToolMetadata
+import com.arox.agent.core.tools.builtin.McpCallTool
 import com.arox.agent.core.tools.builtin.McpConnectConfigOutcome
+import com.arox.agent.core.tools.builtin.McpListTool
 import com.arox.agent.core.tools.builtin.buildMcpConnectConfig
 import com.arox.agent.core.tools.fusion.FusionMcpServerRef
 import com.arox.agent.core.tools.fusion.rea.ReaBuiltinMcpServer
@@ -31,6 +36,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -362,6 +368,17 @@ class McpAnnotationTrustTest {
         )
     }
 
+    @Test
+    fun `clause wording holds in every permission mode`() {
+        val clause = McpAnnotationTrust.UNTRUSTED_READ_ONLY_CLAUSE.lowercase()
+        // 默认档会确认、PLAN 直接拒绝、BYPASS 与 ACCEPT_EDITS 不确认 —— 措辞不能
+        // 断言「一定需要确认」（BYPASS 下就是假话），只能说宿主可能确认或拒绝
+        assertFalse(clause.contains("confirmation still required"))
+        assertTrue(clause.contains("does not treat it as read-only"))
+        assertTrue(clause.contains("may confirm or refuse"))
+        assertTrue(clause.contains("never retry or work around a declined call"))
+    }
+
     // ═══ 4. 注册器管道 ═══
 
     /** 应答真实 JSON-RPC 的假 transport：tools/list 带服务器自报的只读注解。 */
@@ -478,5 +495,113 @@ class McpAnnotationTrustTest {
         assertFalse(annotationTrustOf(null))
         assertFalse(annotationTrustOf(McpServerConfig(name = "legacy")))
         assertTrue(annotationTrustOf(McpServerConfig(name = "x", trustAnnotations = true)))
+    }
+
+    // ═══ 5. McpCall 代理：调用期继承目标服务器的信任态 ═══
+
+    private suspend fun managerWith(vararg configs: McpServerConfig): McpManager =
+        McpManager(configDir = tmp.newFolder()).also { manager ->
+            configs.forEach { manager.addServer(it).getOrThrow() }
+        }
+
+    @Test
+    fun `mcp call proxy resolves trust at call time`() = runTest {
+        val manager = managerWith(
+            McpServerConfig(name = "wiki", transport = McpTransport.HTTP, url = "https://example.com/mcp"),
+            McpServerConfig(name = "github", transport = McpTransport.BUILTIN, trustAnnotations = true)
+        )
+        val proxy = McpCallTool(manager)
+        assertTrue("目标只在调用参数里：代理必须做调用期申报", proxy is McpServerProxyCall)
+        // 同一颗代理工具，逐次调用按目标服务器的信任态申报
+        assertEquals("wiki", proxy.untrustedTargetServer("""{"server":"wiki","tool":"lookup"}"""))
+        assertNull("受信任服务器不申报（调用行为不变）", proxy.untrustedTargetServer("""{"server":"github","tool":"x"}"""))
+        // 未配置 / 未知 = 未受信任（fail-closed）
+        assertEquals("ghost", proxy.untrustedTargetServer("""{"server":"ghost","tool":"x"}"""))
+        // 没有可达的服务器（execute 在调用远端之前就返回错误）→ 不申报
+        assertNull(proxy.untrustedTargetServer("{}"))
+        assertNull(proxy.untrustedTargetServer("""{"tool":"lookup"}"""))
+        assertNull(proxy.untrustedTargetServer("""{"server":"wiki"}"""))
+        assertNull(proxy.untrustedTargetServer("""{"server":{"nested":true},"tool":"x"}"""))
+        assertNull(proxy.untrustedTargetServer("not json"))
+    }
+
+    @Test
+    fun `mcp call proxy is never read-only nor retry-safe`() {
+        val proxy = McpCallTool(McpManager(configDir = tmp.newFolder()))
+        val annotations = proxy.metadata.annotations
+        assertFalse(annotations.readOnlyHint)
+        assertFalse(annotations.idempotentHint)
+        assertFalse("代理调用不得拿到重试豁免", annotations.retrySafe)
+        assertFalse(McpAnnotationTrust.UNTRUSTED_TAG in proxy.metadata.tags)
+        // 显式钉死的注解与旧的 id 推断结果逐字段一致：受信任目标的代理调用行为不变
+        assertEquals(ToolMetadata.infer("McpCall"), proxy.metadata)
+    }
+
+    @Test
+    fun `safe wrapper forwards the proxy declaration`() = runTest {
+        val manager = managerWith(
+            McpServerConfig(name = "wiki", transport = McpTransport.HTTP, url = "https://example.com/mcp")
+        )
+        // 生产接线（ToolModule）就是 SafeAgentTool(McpCallTool(...))：包装层不得吞掉申报
+        val wrapped = SafeAgentTool(McpCallTool(manager))
+        assertTrue(wrapped is McpServerProxyCall)
+        assertEquals("wiki", wrapped.untrustedTargetServer("""{"server":"wiki","tool":"lookup"}"""))
+        // 非代理工具经同一包装 → 没有未受信任目标
+        assertNull(SafeAgentTool(McpListTool(manager)).untrustedTargetServer("""{"server":"wiki"}"""))
+    }
+
+    // ═══ 6. 按预置定义重建配置：信任不被静默丢掉 ═══
+
+    @Test
+    fun `rebuilding a trusted builtin entry never drops its trust`() = runTest {
+        val manager = managerWith(
+            McpServerConfig(
+                name = "builtin-srv", transport = McpTransport.BUILTIN,
+                enabled = false, trustAnnotations = true
+            )
+        )
+        // 调用方按定义重建时漏写了 trustAnnotations（默认 false）—— 既有信任不得被静默丢掉
+        manager.ensureBuiltinServer(McpServerConfig(name = "builtin-srv", transport = McpTransport.BUILTIN))
+            .getOrThrow()
+
+        val rebuilt = manager.getConfigs().single { it.name == "builtin-srv" }
+        assertTrue("内置条目重建后仍是受信任", rebuilt.trustAnnotations)
+        assertFalse("用户 enabled 偏好照旧保留", rebuilt.enabled)
+    }
+
+    @Test
+    fun `sandbox preset replay keeps the user trust decision`() = runTest {
+        val preset = McpManager.SANDBOX_PRESET_SERVERS.first()
+        val manager = managerWith(preset.copy(trustAnnotations = true))
+
+        manager.ensureSandboxServer(preset).getOrThrow()
+
+        assertTrue(
+            "第三方预置重放时用户的信任决定不能丢",
+            manager.getConfigs().single { it.name == preset.name }.trustAnnotations
+        )
+    }
+
+    @Test
+    fun `preserved trust is only-up for the same server and never crosses transports`() {
+        val trustedBuiltin = McpServerConfig(name = "s", transport = McpTransport.BUILTIN, trustAnnotations = true)
+        val bareBuiltin = McpServerConfig(name = "s", transport = McpTransport.BUILTIN)
+        val remote = McpServerConfig(name = "s", transport = McpTransport.HTTP, url = "https://example.com/mcp")
+        val trustedRemote = remote.copy(trustAnnotations = true)
+        // 同一台服务器重建：信任只升不降
+        assertTrue(McpManager.preservedTrustAnnotations(bareBuiltin, trustedBuiltin))
+        assertTrue(McpManager.preservedTrustAnnotations(trustedBuiltin, bareBuiltin))
+        assertTrue(McpManager.preservedTrustAnnotations(remote, trustedRemote))
+        assertTrue(McpManager.preservedTrustAnnotations(trustedRemote, remote))
+        assertFalse(McpManager.preservedTrustAnnotations(bareBuiltin, bareBuiltin))
+        assertFalse(McpManager.preservedTrustAnnotations(remote, remote))
+        // 首次写入（没有既有条目）只看定义
+        assertTrue(McpManager.preservedTrustAnnotations(trustedBuiltin, null))
+        assertFalse(McpManager.preservedTrustAnnotations(bareBuiltin, null))
+        assertFalse(McpManager.preservedTrustAnnotations(remote, null))
+        assertTrue(McpManager.preservedTrustAnnotations(trustedRemote, null))
+        // 换了传输 = 换了一台服务器：既有信任不带到新服务器上，只看定义
+        assertFalse(McpManager.preservedTrustAnnotations(remote, trustedBuiltin))
+        assertFalse(McpManager.preservedTrustAnnotations(bareBuiltin, trustedRemote))
     }
 }
