@@ -19,7 +19,7 @@ import kotlinx.serialization.json.putJsonArray
 import java.io.File
 
 /**
- * 工作流插件（applicationId: com.arox.agent.plugin.workflow）。
+ * 工作流插件（applicationId: com.apex.agent.plugin.workflow——已发布身份保持不变，见 docs/package-rename.md）。
  *
  * 三工具的实现（运行在本插件自己的 APK 进程里，文件逻辑全部委托
  * [WorkflowStore] —— 纯 JVM 可单测，本类只剩 binder 胶水）：
@@ -45,7 +45,7 @@ class WorkflowPluginService : Service() {
 
         override fun getMetadataJson(): String {
             return buildJsonObject {
-                put("id", "com.arox.agent.plugin.workflow")
+                put("id", "com.apex.agent.plugin.workflow")
                 put("name", "工作流引擎")
                 put("version", 1)
                 put("versionName", "1.0.0")

@@ -10,7 +10,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.arox.agent.plugin.workflow"
+        // 与主应用同理：已发布的插件身份保持不变，才能覆盖升级旧安装（docs/package-rename.md）。
+        applicationId = "com.apex.agent.plugin.workflow"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
