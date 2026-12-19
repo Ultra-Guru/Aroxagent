@@ -47,9 +47,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          # ⚠️ git diff 的输出必须先落进变量再 grep，不许把它直接接管道给 grep -q：
+          #   大 PR（上千文件）的 name-only 列表远超管道缓冲（64KB），grep -q 在首个
+          #   匹配行就退出，上游 git 随即吃 SIGPIPE（退出码 141）；pipefail 把整条
+          #   管道判为失败——步骤 1 的 `!` 便反转为真，误报「未触碰代码」直接放行，
+          #   步骤 3 同型管道则反向误报「缺片段」。小 PR 的输出塞得下缓冲所以从不
+          #   暴露（#1004 两千余文件的包名迁移就这样静默跳过了本门禁）。
+          #   变量 + here-string 无管道，语义不变；回归见 scripts/test_ci_gate_integrity.py ⑪。
           # ── 1) PR 是否触碰「用户可感知」的代码面 ─────────────────────
-          if ! git diff --name-only "$BASE_SHA"..."$HEAD_SHA" \
-              | grep -Eq '\.(kt|kts|java|xml|gradle|pro|svg|json)$'; then
+          CHANGED=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")
+          if ! grep -Eq '\.(kt|kts|java|xml|gradle|pro|svg|json)$' <<<"$CHANGED"; then
             echo "ℹ️  未触碰代码 —— 无需更新日志片段"
             exit 0
           fi
@@ -61,8 +68,8 @@ jobs:
             exit 0
           fi
           # ── 3) 必须新增至少一个未发布片段 ───────────────────────────
-          if git diff --name-only --diff-filter=A "$BASE_SHA"..."$HEAD_SHA" \
-              | grep -Eq '^\.changelog/unreleased/[^/]+\.md$'; then
+          ADDED=$(git diff --name-only --diff-filter=A "$BASE_SHA"..."$HEAD_SHA")
+          if grep -Eq '^\.changelog/unreleased/[^/]+\.md$' <<<"$ADDED"; then
             echo "✅ 已携带更新日志片段"
             exit 0
           fi
