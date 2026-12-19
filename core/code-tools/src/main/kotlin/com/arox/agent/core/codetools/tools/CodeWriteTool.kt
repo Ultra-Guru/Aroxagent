@@ -3,6 +3,7 @@ package com.arox.agent.core.codetools.tools
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
 import com.arox.agent.core.codetools.diagnostics.CodeDiagnostics
 import com.arox.agent.core.codetools.diagnostics.appendDiagnostics
+import com.arox.agent.core.codetools.io.FileReadLedger
 import com.arox.agent.core.codetools.io.FileWriteGuard
 import com.arox.agent.core.codetools.io.TextFileStyle
 import com.arox.agent.core.tools.ToolArguments
@@ -114,6 +115,17 @@ class CodeWriteTool(
         if (!file.canWrite()) {
             return ToolResult.fail(ToolErrorCode.PERMISSION_DENIED, "cannot write: $path")
         }
+        // 先读后改（代码强制）：overwrite=true 只是「允许覆盖」的声明，真正防盲覆盖
+        // 的是这条账——没读过、或读后被其它途径改过，一律要求先 CodeRead。
+        // 超过 CodeRead 可读取上限的文件读不进来，保留 overwrite 标志这一道门。
+        if (file.length() <= CodeReadTool.MAX_FILE_BYTES && !FileReadLedger.isFresh(file)) {
+            return ToolResult.invalid(
+                "path",
+                "overwrite refused: $path has not been read in this session, or it changed since " +
+                    "the last read — read it before overwriting",
+                "Call CodeRead with path \"$path\" first, then repeat with overwrite=true."
+            )
+        }
 
         // before 全文读入有大小上限（对齐 CodeEdit 的 MAX_FILE_BYTES）——
         // 超限文件不读（OOM 防护），风格仍从头部有限字节探测。
@@ -123,6 +135,7 @@ class CodeWriteTool(
 
         val output = style.apply(content)
         FileWriteGuard.writeFileAtomically(file, output)
+        FileReadLedger.mark(file)
 
         val diff = if (raw != null) {
             // 归一形态上计算 diff —— 行尾/BOM 差异不把覆盖夸大成无关变更。
@@ -144,6 +157,7 @@ class CodeWriteTool(
         content: String
     ): ToolResult {
         FileWriteGuard.writeFileAtomically(file, content)
+        FileReadLedger.mark(file)
         return ToolResult.ok(
             appendDiagnostics(
                 "✅ created $path (${content.count { it == '\n' } + 1} lines, ${content.length} chars)",

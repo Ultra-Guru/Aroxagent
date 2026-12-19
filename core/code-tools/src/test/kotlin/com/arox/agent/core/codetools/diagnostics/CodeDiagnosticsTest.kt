@@ -3,6 +3,7 @@ package com.arox.agent.core.codetools.diagnostics
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
 import com.arox.agent.core.codetools.tools.CodeCheckTool
 import com.arox.agent.core.codetools.tools.CodeEditTool
+import com.arox.agent.core.codetools.tools.CodeReadTool
 import com.arox.agent.core.codetools.tools.CodeWriteTool
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -199,6 +200,8 @@ class CodeDiagnosticsTest {
         val root = tmp.newFolder("ws")
         File(root, "cfg.json").writeText("{\n  \"a\": 1\n}\n")
         val tool = CodeEditTool(roots(root), CodeDiagnostics())
+        // 先读后改是代码强制：先经 CodeRead 登记一次。
+        assertTrue(CodeReadTool(roots(root)).executeSafe("""{"path": "cfg.json"}""").isSuccess)
 
         val out = tool.executeSafe(
             """{"path": "cfg.json", "old_string": "\"a\": 1", "new_string": "\"a\": [1, 2"}"""
