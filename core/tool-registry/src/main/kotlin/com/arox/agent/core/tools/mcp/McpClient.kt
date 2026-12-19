@@ -1,5 +1,7 @@
 package com.arox.agent.core.tools.mcp
 
+import com.arox.agent.core.logging.AppLogger
+import com.arox.agent.core.logging.LogCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,6 +97,18 @@ class McpClient(
      */
     @Volatile
     var serverInstructions: String? = null
+        private set
+
+    /**
+     * 本次会话协商出的协议修订版 = initialize 响应里的 `protocolVersion`
+     * （服务器未上报 → null）。initialize 之前 / shutdown 之后为 null。
+     *
+     * 这里只如实记录，不表示本客户端「支持」该值：应答版本不在
+     * [McpProtocolVersions.SUPPORTED] 内时按宽松策略继续会话并告警
+     * （见 [initialize]）。
+     */
+    @Volatile
+    var negotiatedProtocolVersion: String? = null
         private set
 
     /**
@@ -197,7 +211,10 @@ class McpClient(
                 id = requestId.incrementAndGet(),
                 method = "initialize",
                 params = buildJsonObject {
-                    put("protocolVersion", McpHttpTransport.PROTOCOL_VERSION)
+                    // 规范：客户端 MUST 发送自己支持的协议版本，SHOULD 是最新版
+                    // —— 宣告仍以 initialize 握手的最新修订版（事实源
+                    // McpProtocolVersions），服务器不支持时自会回它支持的旧版。
+                    put("protocolVersion", McpProtocolVersions.LATEST_SUPPORTED)
                     putJsonObject("capabilities") {
                         putJsonObject("tools") {}
                         putJsonObject("resources") {}
@@ -221,7 +238,7 @@ class McpClient(
                 McpStartupEvent(
                     serverName = config.name,
                     stage = McpStartupStage.INITIALIZE_SENT,
-                    detail = "initialize 请求已发出（protocol ${McpHttpTransport.PROTOCOL_VERSION}）"
+                    detail = "initialize 请求已发出（protocol ${McpProtocolVersions.LATEST_SUPPORTED}）"
                 )
             )
 
@@ -253,6 +270,16 @@ class McpClient(
             serverInstructions = result?.get("instructions")?.jsonPrimitive?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
 
+            // 协议修订版协商（事实源 McpProtocolVersions）：应答版本在支持列表内
+            // → 即本次会话的协商版本。规范要求客户端不支持服务器应答的版本时
+            // 断开（SHOULD）；本仓刻意宽松 —— 不支持的版本 / 根本未上报都只留
+            // 告警 + 启动事件详情，会话照常继续（连通优先：tools/list 与
+            // tools/call 的报文在相邻修订版之间只是增量可选字段，断开只会让
+            // 用户凭空少一台服务器）。是否断开是产品取舍，不随规范收紧。
+            val answeredVersion = McpProtocolVersions.protocolVersionOf(result)
+            negotiatedProtocolVersion = answeredVersion
+            val protocolNote = protocolNoteOf(answeredVersion)
+
             // #197 真实事件：initialize 响应到达 —— serverInfo 是服务器自报的
             // 真实身份（名称/版本），capabilities 是它真实宣告的能力面。
             val serverInfo = result["serverInfo"]?.jsonObject
@@ -277,6 +304,8 @@ class McpClient(
                                 "prompts".takeIf { serverCapabilities?.prompts == true }
                             ).joinToString("/").ifBlank { "无" }
                         )
+                        // 协商结果是握手阶段的真实事实，如实进时间线。
+                        append(" · ").append(protocolNote)
                     }
                 )
             )
@@ -459,6 +488,7 @@ class McpClient(
      */
     fun shutdown() {
         initialized = false
+        negotiatedProtocolVersion = null
         // STDIO 会真的杀掉子进程；HTTP 无状态，close 是空操作。
         // 只有真正创建过传输才关闭 —— 否则会为了 close 而去 fork 一个进程。
         if (createdTransport) runCatching { transport.close() }
@@ -470,6 +500,35 @@ class McpClient(
     fun isTransportAlive(): Boolean = !createdTransport || transport.isHealthy()
 
     // ═══ 内部方法 ═══
+
+    /**
+     * 协商结果的启动时间线注记（[initialize] 的 INITIALIZE_RESULT 事件）。
+     *
+     * 宽松策略下非正常协商照样继续会话，但必须留痕 —— 这里是唯一的告警出口：
+     * - 应答版本在支持列表内：只记事实；
+     * - 应答版本不在支持列表内：告警（规范要求断开，本仓选择继续）；
+     * - 服务器未上报 protocolVersion：告警（规范要求响应必填）。
+     * 只上报不断开，返回值只描述事实。
+     */
+    private fun protocolNoteOf(answered: String?): String {
+        if (answered == null) {
+            AppLogger.instance.warn(
+                LogCategory.TOOL, LOG_TAG,
+                "MCP 服务器 '${config.name}' 的 initialize 响应未上报 protocolVersion" +
+                    "（规范要求必填）；按请求的 ${McpProtocolVersions.LATEST_SUPPORTED} 继续，" +
+                    "HTTP 后续请求回带该值"
+            )
+            return "protocol 未上报（按 ${McpProtocolVersions.LATEST_SUPPORTED} 继续）"
+        }
+        if (McpProtocolVersions.isSupported(answered)) return "protocol $answered"
+        AppLogger.instance.warn(
+            LogCategory.TOOL, LOG_TAG,
+            "MCP 服务器 '${config.name}' 应答了本客户端不支持的协议修订版 $answered" +
+                "（支持：${McpProtocolVersions.SUPPORTED}）；规范要求断开，本仓宽松继续会话，" +
+                "HTTP 后续请求回带 $answered"
+        )
+        return "protocol $answered（不在本客户端支持列表内，宽松继续未断开）"
+    }
 
     private suspend fun sendRequest(request: McpRequest): JsonObject {
         val body = json.encodeToString(request)
@@ -559,6 +618,9 @@ class McpClient(
          * 不应把时间线淹没 —— 前 N 行如实上报，之后的静默泄放（仍防死锁）。
          */
         const val STDERR_REPORT_CAP = 30
+
+        /** 协商告警的日志来源标签（分类 LogCategory.TOOL）。 */
+        private const val LOG_TAG = "McpClient"
 
         /**
          * P2（工具分页）：tools/list 跟随 nextCursor 的最大页数 —— 防御

@@ -183,6 +183,33 @@ class McpHttpTransportContractTest {
     }
 
     @Test
+    fun `畸形 protocolVersion 字段不上抛也不污染协商结果`() = runTest {
+        // 防御式 IO：畸形字段（嵌套对象而非字符串）视为未上报 —— 旧实现经
+        // jsonPrimitive 取值会在这里抛 IllegalArgumentException，握手被远端的
+        // 一个坏字段直接打死。
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":{"version":"x"}}}""")
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""")
+        )
+
+        assertNotNull(transport.send(id = 1, payload = rpcRequest(1, "initialize")))
+        assertNotNull(transport.send(id = 2, payload = rpcRequest(2, "tools/list")))
+
+        server.takeRequest()
+        assertEquals(
+            "未上报 → 后续请求回退客户端宣告值",
+            "2025-11-25",
+            server.takeRequest().getHeader(McpHttpTransport.PROTOCOL_VERSION_HEADER)
+        )
+    }
+
+    @Test
     fun `握手前与未回应版本时回带宣告版本`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(200)
@@ -193,7 +220,12 @@ class McpHttpTransportContractTest {
         assertNotNull(transport.send(id = 1, payload = rpcRequest(1, "tools/list")))
 
         val first = server.takeRequest()
-        assertEquals(McpHttpTransport.PROTOCOL_VERSION, first.getHeader(McpHttpTransport.PROTOCOL_VERSION_HEADER))
+        assertEquals(
+            "握手前 / 服务器未上报版本：回退客户端宣告的最新握手修订版",
+            "2025-11-25",
+            first.getHeader(McpHttpTransport.PROTOCOL_VERSION_HEADER)
+        )
+        assertEquals(McpHttpTransport.PROTOCOL_VERSION_HEADER, McpProtocolVersions.HEADER)
     }
 
     private fun rpcRequest(id: Int, method: String): String =

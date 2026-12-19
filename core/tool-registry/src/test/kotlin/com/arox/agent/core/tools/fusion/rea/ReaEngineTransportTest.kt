@@ -1,5 +1,6 @@
 package com.arox.agent.core.tools.fusion.rea
 
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -237,7 +238,8 @@ class ReaEngineTransportTest {
         assertNotNull(response)
         assertEquals(1, response!!["id"]?.jsonPrimitive?.intOrNull)
         val result = response["result"]!!.jsonObject
-        assertEquals("2024-11-05", result["protocolVersion"]?.jsonPrimitive?.contentOrNull)
+        // 请求未带 protocolVersion → 回最新握手修订版（协商见 BuiltinTransportNegotiationTest）
+        assertEquals(McpProtocolVersions.LATEST_SUPPORTED, result["protocolVersion"]?.jsonPrimitive?.contentOrNull)
         assertTrue(result["serverInfo"]!!.jsonObject.toString().contains("rea-fusion-builtin"))
     }
 
