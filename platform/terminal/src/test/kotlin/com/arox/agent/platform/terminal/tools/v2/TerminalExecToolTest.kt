@@ -10,6 +10,7 @@ import com.arox.agent.platform.TerminalExec.SpawnRequest
 import com.arox.agent.platform.TerminalExec.SpawnedCommand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -87,6 +88,34 @@ class TerminalExecToolTest {
         assertEquals(126, o["exit_code"]!!.jsonPrimitive.int)
         assertTrue(o["stderr"]!!.jsonPrimitive.content.contains("用户拒绝执行命令"))
         assertEquals("", o["stdout"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `interactive program is refused before the approval gate and nothing executes`() = runTest {
+        var gateAsked = false
+        val tool = TerminalExecTool(
+            engine = scriptedEngine(),
+            approvalGate = { _, _ -> gateAsked = true; "不应被问到" }
+        )
+        val o = Json.parseToJsonElement(tool.invoke("""{"command":"python3"}""")).jsonObject
+        // 类别区别于 permission_denied：这不是「找用户放行」，而是「换种写法」
+        assertEquals(TerminalExecTool.ERROR_INTERACTIVE_REJECTED, o["error"]!!.jsonPrimitive.content)
+        assertEquals(126, o["exit_code"]!!.jsonPrimitive.int)
+        assertEquals("", o["stdout"]!!.jsonPrimitive.content)
+        val stderr = o["stderr"]!!.jsonPrimitive.content
+        assertTrue(stderr.startsWith(AgentGuidance.INTERACTIVE_REJECTED_PREFIX))
+        assertTrue(stderr, stderr.contains("TerminalCreate"))
+        assertFalse("不会执行的命令不该先弹确认", gateAsked)
+        assertEquals(false, o["timed_out"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun `scripted runs still reach the engine for non-interactive commands`() = runTest {
+        val tool = TerminalExecTool(engine = scriptedEngine(), approvalGate = { _, _ -> null })
+        for (cmd in listOf("python3 app.py", "tail -n 5 log", "echo")) {
+            val o = Json.parseToJsonElement(tool.invoke("{\"command\":\"$cmd\"}")).jsonObject
+            assertFalse("$cmd 不该被拦", o.containsKey("error"))
+            assertEquals(0, o["exit_code"]!!.jsonPrimitive.int)
+            assertTrue(o["stdout"]!!.jsonPrimitive.content.startsWith("ran ["))
+        }
     }
 
     @Test fun `default cwd resolver feeds engine when cwd omitted`() = runBlocking<Unit> {

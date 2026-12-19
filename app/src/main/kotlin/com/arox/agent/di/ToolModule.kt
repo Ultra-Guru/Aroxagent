@@ -616,7 +616,7 @@ object ToolModule {
         }
 
         // ═══ 1. Shell (1) ═══
-        registry.register(SafeAgentTool(ShellExecuteTool(shellExecAudited)))
+        registry.register(SafeAgentTool(ShellExecuteTool(gateInteractiveShell(shellExecAudited))))
 
         // ═══ 1b. TerminalExec —— 一次性结构化命令执行（stdout/stderr/exit_code/duration_ms/truncated）═══
         // 与 ShellExecute 共享门禁（commandPermissionGate）与 cd 工作目录记忆（shellWorkDir）；
