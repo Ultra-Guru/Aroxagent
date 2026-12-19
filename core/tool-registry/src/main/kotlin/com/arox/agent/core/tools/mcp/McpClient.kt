@@ -389,7 +389,10 @@ class McpClient(
                         inputSchema = obj["inputSchema"]?.toString() ?: "{}",
                         readOnlyHint = ann?.get("readOnlyHint")?.jsonPrimitive?.booleanOrNull,
                         destructiveHint = ann?.get("destructiveHint")?.jsonPrimitive?.booleanOrNull,
-                        title = ann?.get("title")?.jsonPrimitive?.contentOrNull
+                        // `title` 自 2025-06-18 起在工具顶层；更早的服务器放在
+                        // annotations 里 —— 两处都认，顶层优先
+                        title = obj["title"]?.jsonPrimitive?.contentOrNull
+                            ?: ann?.get("title")?.jsonPrimitive?.contentOrNull
                     )
                 }
                 cursor = result?.get("nextCursor")?.jsonPrimitive?.contentOrNull

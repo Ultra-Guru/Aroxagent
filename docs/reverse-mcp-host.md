@@ -64,6 +64,9 @@ AndroidMCP 类项目（维护差、无权限门控）不满足安全要求，故
 - 会话校验：`initialize` 后所有请求须带已知 `Mcp-Session-Id`，否则 404；
 - 畸形请求（坏请求行 / chunked / 超限体）→ 400 结构化错误体；
   JSON 解析失败 → `-32700`，信封不合规 → `-32600`，未知方法 → `-32601`。
+- `MCP-Protocol-Version` 请求头带了一个无效或不受支持的版本 → 400：请求回
+  JSON-RPC `-32600` 并列出支持的版本，通知（无 id）回 HTTP 错误体
+  `unsupported_protocol_version`；不带该头的请求照常放行。
 
 ## 4. 安全模型（三重门）
 
@@ -164,8 +167,8 @@ Claude Desktop 经 `mcp-remote` 连接器接入同一 URL。UI 的「如何连�
   仍然连不上（`GET /mcp` → 405）；之后的 `2026-07-28` 修订版取消了 `initialize`
   握手（无状态，每请求在 `_meta` 里声明版本，服务器须实现 `server/discover`），
   客户端与本 Host 都尚未实现，双纪元（dual-era）接入是后续工作；
-- 不校验 `MCP-Protocol-Version` 请求头（规范要求服务器对不支持的版本回
-  400；本 Host 只按会话头放行，宽松口径，后续收紧时与上一条一并处理）；
+- `MCP-Protocol-Version` 请求头：带了不受支持的版本 → 400（见第 3 节）；
+  缺省放行——握手代次里更早的客户端不带此头，会话头仍是硬门；
 - serverInfo.version 自 S-04 起由 app 层注入 `BuildConfig.VERSION_NAME`
   （旧常量漂移：1.4.4 vs versionName 1.5）。
 

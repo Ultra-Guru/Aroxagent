@@ -340,6 +340,23 @@ class McpHostServer(
             )
         }
 
+        // ── 版本头校验 ──
+        // 规范（Streamable HTTP）：握手之后的请求带 MCP-Protocol-Version 头，头里的版本
+        // 无效或不受支持时服务器必须回 400。缺省放行：握手代次里更早的客户端不带此头。
+        request.header(McpProtocolVersions.HEADER)?.takeIf { it.isNotBlank() }?.let { declared ->
+            if (!McpProtocolVersions.isSupported(declared)) {
+                audit(remote, "POST", null, 400, started)
+                val message = "Unsupported MCP-Protocol-Version \"$declared\" (supported: " +
+                    McpProtocolVersions.SUPPORTED.joinToString() + ")"
+                return if (rpc.isNotification) {
+                    // 通知没有 JSON-RPC id：按 HTTP 错误体回
+                    HttpCodec.error(400, "unsupported_protocol_version", message)
+                } else {
+                    HttpCodec.json(400, JsonRpc.failure(rpc.id, JsonRpc.CODE_INVALID_REQUEST, message))
+                }
+            }
+        }
+
         // ── ② 方法分发 ──
         return dispatch(remote, rpc, request, started)
     }
