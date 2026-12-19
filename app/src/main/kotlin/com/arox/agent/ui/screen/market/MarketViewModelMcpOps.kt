@@ -2,6 +2,7 @@ package com.arox.agent.ui.screen.market
 
 import androidx.lifecycle.viewModelScope
 import com.arox.agent.R
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.mcp.McpConfigImport
 import com.arox.agent.core.tools.mcp.McpConfigValidator
 import com.arox.agent.core.tools.mcp.McpServerConfig
@@ -17,7 +18,8 @@ import kotlinx.coroutines.withContext
 // 开放 internal，Compose 调用点与方法引用语义不变）。
 //
 // 职责：
-//  - addMcpServer / updateMcpServer：覆盖写 + 自动连接（真实启动事件弹窗）；
+//  - addMcpServer / updateMcpServer：覆盖写 + 自动连接（真实启动事件弹窗）；安装入账
+//    经 MarketInstallManager.addMcpServer 漏斗（注册表写入成功才记 market.lock）；
 //  - importMcpConfig：社区 JSON 批量导入（逐条报错）；
 //  - toggleMcp / connectMcp / disconnectMcp / removeMcp：启停与连接；
 //  - openMcpEditor / closeMcpEditor：编辑器状态（_editingMcp 留在 VM）；
@@ -32,8 +34,11 @@ import kotlinx.coroutines.withContext
  *
  * #205：添加后的自动连接也接上真实启动事件（进度弹窗 + tracker 留底）
  * —— 旧版只有手动「连接」才弹进度，添加失败时用户只看到一句抽象报错。
+ *
+ * 安装入账走 MarketInstallManager.addMcpServer 漏斗（写盘成功才记 market.lock）：
+ * [source] 区分入口 —— 添加对话框默认 [MarketLedger.SOURCE_MANUAL]，精选目录传 catalog。
  */
-fun MarketViewModel.addMcpServer(config: McpServerConfig) {
+fun MarketViewModel.addMcpServer(config: McpServerConfig, source: String = MarketLedger.SOURCE_MANUAL) {
     // P1 修复（双击锁前置）：入口**同步**置位（launch 之前）—— 旧实现
     // 在协程内部 addServer 成功后才置 mcpConnecting，两个连点协程都能
     // 通过彼此的检查窗口，同名 addServer 互相覆盖（#206 声称修复但
@@ -52,7 +57,7 @@ fun MarketViewModel.addMcpServer(config: McpServerConfig) {
             } else {
                 config.copy(name = name)
             }
-            mcpManager.addServer(scoped).fold(
+            installManager.addMcpServer(scoped, source).fold(
                 onSuccess = {
                     // P2：连接结果不再被吞 —— 添加后立即连接失败（URL 错/命令不存在）时
                     // 用户只看到「已添加」成功提示，错误静默丢失。fold 进同一条 snackbar。
@@ -96,8 +101,9 @@ fun MarketViewModel.addMcpServer(config: McpServerConfig) {
  *
  * 支持 `command/args/env`（STDIO 本地命令）与 `type=streamable_http|sse` + `url`
  * 两种形态；解析不通过的条目会**逐条报出原因**，不会静默丢配置。
+ * 入账来源 [MarketLedger.SOURCE_IMPORT]；本地文件导入把文件名记作来源坐标。
  */
-fun MarketViewModel.importMcpConfig(text: String) {
+fun MarketViewModel.importMcpConfig(text: String, origin: String = "") {
     viewModelScope.launch(Dispatchers.IO) {
         val parsed = McpConfigImport.parse(text)
         // 分隔符 / “名称：原因”模板按语言取（en 用 "; " 与 ": "）
@@ -117,7 +123,11 @@ fun MarketViewModel.importMcpConfig(text: String) {
             val exists = mcpManager.getConfigs().any { it.name == config.name }
             // v5：MCP 名不带 `-`，重名去重后缀改为直接拼时间戳。
         val unique = if (exists) config.copy(name = config.name + System.currentTimeMillis()) else config
-            mcpManager.addServer(unique).fold(
+            installManager.addMcpServer(
+                unique,
+                source = MarketLedger.SOURCE_IMPORT,
+                origin = origin
+            ).fold(
                 onSuccess = { added += unique.name },
                 onFailure = { failed += nameReason(unique.name, it.message ?: "") }
             )
@@ -253,7 +263,8 @@ fun MarketViewModel.updateMcpServer(config: McpServerConfig) {
         val name = config.name.trim()
         // 先断开：addServer 只覆盖配置不触碰活跃连接，旧 client 挂着旧参数
         mcpManager.disconnect(name)
-        mcpManager.addServer(config.copy(name = name)).fold(
+        // 覆盖写同样入账（沿用首次入账的来源）—— 用户自己保存的编辑不该被漂移徽标误报
+        installManager.updateMcpServer(config.copy(name = name)).fold(
             onSuccess = {
                 // 连接结果折叠（同 addMcpServer）：编辑保存后重连失败不再静默。
                 if (config.enabled) {

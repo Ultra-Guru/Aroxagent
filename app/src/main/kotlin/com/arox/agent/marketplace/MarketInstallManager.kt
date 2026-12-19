@@ -4,8 +4,8 @@ import com.arox.agent.core.tools.builtin.SkillInstallTool
 import com.arox.agent.core.tools.connector.ConnectorDef
 import com.arox.agent.core.tools.connector.ConnectorRegistry
 import com.arox.agent.core.tools.marketplace.ClawHubSource
-import com.arox.agent.core.tools.marketplace.MarketContentHash
 import com.arox.agent.core.tools.marketplace.MarketLedger
+import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.GithubMcpSource
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.marketplace.RawGitHubMirrors
@@ -59,12 +59,12 @@ class MarketInstallManager @Inject constructor(
     private val clawHubSource: ClawHubSource,
     private val githubTokenManager: GithubTokenManager,
     // 市场安装账本（market.lock）：三种注册表的共同索引——装了什么 / 从哪来 /
-    // 内容指纹。不参与安装流程；写盘失败不阻断安装。实例由 MarketplaceModule
-    // 以 @Provides @Singleton 提供（@Inject 构造函数不用默认参数，保持与全仓一致）。
-    private val marketLedger: MarketLedger,
+    // 内容指纹。全部入账经 MarketLedgerSync 漏斗（注册表写入成功才记账；写盘
+    // 失败不阻断安装）。实例由 MarketplaceModule 以 @Provides @Singleton 提供。
+    private val ledgerSync: MarketLedgerSync,
     // GitHub MCP 探测源 + Registry 安装器：「从 GitHub 安装」的 MCP 分支
     //（Anthropic 官方 modelcontextprotocol/servers 等仓库直装）。
-    // 依赖无环：RegistryMcpInstaller 只依赖 McpManager + 沙箱执行器。
+    // 依赖无环：RegistryMcpInstaller 只依赖 McpManager + 沙箱执行器 + MarketLedgerSync。
     private val githubMcpSource: GithubMcpSource,
     private val registryMcpInstaller: RegistryMcpInstaller
 ) {
@@ -676,7 +676,7 @@ class MarketInstallManager @Inject constructor(
         servers: List<RegistryServer>
     ): Result<GithubInstallOutcome> {
         if (servers.size == 1) {
-            return registryMcpInstaller.install(servers.first())
+            return registryMcpInstaller.install(servers.first(), source = MarketLedger.SOURCE_GITHUB)
                 .map { GithubInstallOutcome.Done(it) }
         }
         return Result.success(
@@ -747,7 +747,7 @@ class MarketInstallManager @Inject constructor(
                 GithubRepoCandidate.Kind.MCP -> {
                     val server = candidate.server
                         ?: return@withContext Result.failure(Exception("候选缺少 MCP server 元数据"))
-                    registryMcpInstaller.install(server)
+                    registryMcpInstaller.install(server, source = MarketLedger.SOURCE_GITHUB)
                 }
                 GithubRepoCandidate.Kind.SKILL -> installGithubSkillCandidate(candidate, defaultScope)
             }
@@ -999,31 +999,41 @@ class MarketInstallManager @Inject constructor(
             }
         }
 
-    // ═══ MCP ═══
-    suspend fun addMcpServer(config: McpServerConfig): Result<String> {
-        return mcpManager.addServer(config).map {
-            marketLedger.record(
-                kind = MarketLedger.KIND_MCP,
-                id = config.name,
-                source = "manual",
-                contentHash = MarketContentHash.mcp(config.name, config.url, config.transport.name)
-            )
-            "已添加 MCP 服务器：${config.name}"
-        }
-    }
+    // ═══ MCP：市场各安装路径的收口点（手动添加 / 配置导入 / 精选目录 / Hub /
+    // mcp.so / Operit / Registry / GitHub 探测）═══
+    //
+    // 入账走 MarketLedgerSync.installMcp 漏斗：注册表写入成功才记账，写入失败
+    // （Result.failure 或抛异常）绝不在账本留下条目。
+
+    /**
+     * 添加一台 MCP 服务器并入账。
+     *
+     * @param source 来源（[MarketLedger] 的 SOURCE_ 词表）；[origin] 来源坐标
+     *   （目录条目 / 仓库）；[version] 已知版本号，未知留空。
+     */
+    suspend fun addMcpServer(
+        config: McpServerConfig,
+        source: String = MarketLedger.SOURCE_MANUAL,
+        origin: String = "",
+        version: String = ""
+    ): Result<String> =
+        ledgerSync.installMcp(config, source, origin, version) { mcpManager.addServer(config) }
+            .map { "已添加 MCP 服务器：${config.name}" }
+
+    /**
+     * 已安装管理「编辑」保存（覆盖写）：同样入账，否则用户自己刚保存的编辑会被
+     * 漂移徽标误报成「内容已改动」。来源 / 坐标 / 版本沿用首次入账（编辑不是新来源）。
+     */
+    suspend fun updateMcpServer(config: McpServerConfig): Result<String> =
+        ledgerSync.reinstallMcp(config) { mcpManager.addServer(config) }
+            .map { "已更新 MCP 服务器：${config.name}" }
 
     // ═══ 连接器 ═══
-    fun addConnector(def: ConnectorDef): Result<String> {
-        return connectorRegistry.add(def).map {
-            marketLedger.record(
-                kind = MarketLedger.KIND_CONNECTOR,
-                id = def.id,
-                source = "manual",
-                contentHash = MarketContentHash.connector(def.id, def.type, def.endpoint)
-            )
-            "已添加连接器：${def.name}"
-        }
-    }
+
+    /** 添加一个连接器并入账（写入成功才记账）。 */
+    fun addConnector(def: ConnectorDef, source: String = MarketLedger.SOURCE_MANUAL): Result<String> =
+        ledgerSync.installConnector(def, source) { connectorRegistry.add(def) }
+            .map { "已添加连接器：${def.name}" }
 
     /**
      * 技能安装入账（市场各安装路径共用的收口点）。指纹 = 注册表内 manifest 的规范
@@ -1031,13 +1041,7 @@ class MarketInstallManager @Inject constructor(
      * 卸载出账不在这里 —— 走 MarketLedgerSync 漏斗。
      */
     private fun ledgerSkill(manifest: SkillManifest, source: String) {
-        marketLedger.record(
-            kind = MarketLedger.KIND_SKILL,
-            id = manifest.id,
-            source = source,
-            contentHash = MarketContentHash.skill(manifest),
-            version = manifest.version
-        )
+        ledgerSync.recordSkillInstall(manifest, source)
     }
 
     // ─── 内部 ───

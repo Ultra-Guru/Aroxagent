@@ -454,4 +454,11 @@
     <string name="market_ledger_source_manifest">manifest 清单</string>
     <string name="market_ledger_source_zip">ZIP 导入</string>
     <string name="market_ledger_source_manual">手动添加</string>
+    <string name="market_ledger_source_import">配置导入</string>
+    <string name="market_ledger_source_catalog">精选目录</string>
+    <string name="market_ledger_source_hub">官方仓库</string>
+    <string name="market_ledger_source_mcpso">mcp.so</string>
+    <string name="market_ledger_source_operit">Operit 社区</string>
+    <string name="market_ledger_source_registry">MCP Registry</string>
+    <string name="market_ledger_source_github">GitHub</string>
 </resources>
