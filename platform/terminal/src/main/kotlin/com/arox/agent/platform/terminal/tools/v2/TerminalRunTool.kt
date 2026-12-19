@@ -77,14 +77,14 @@ class TerminalRunTool(
         val sessionId = json.longArg("sessionId", "session_id")
             ?: throw IllegalArgumentException("sessionId required (accepted: sessionId, session_id)")
         val command = json.stringArg("command") ?: throw IllegalArgumentException("command required")
+        // E4（代码强制，实录 #7）：heredoc 不再只是事后提示 —— 起始符出现即拒绝，
+        // 不向会话写入任何字节（挂死后 JOB 范围的信号救不回来）。
+        AgentGuidance.heredocRejection(command)?.let { throw IllegalArgumentException(it) }
         val background = json.boolArg("background") ?: false
         val timeoutMs = json.longArg("timeoutMs", "timeout_ms") ?: 0L
         val out = execute(Input(sessionId, command, background, timeoutMs))
-        // heredoc 前置警告（实录 #7）：不阻断，但把挂死风险与自救路径写明
-        val heredocHint = AgentGuidance.heredocAdvisory(command)
         return buildJsonObject {
             put("jobId", JsonPrimitive(out.jobId)); put("sessionId", JsonPrimitive(out.sessionId)); put("state", JsonPrimitive(out.state)); put("startCursor", JsonPrimitive(out.startCursor)); put("owner", JsonPrimitive(out.owner)); put("background", JsonPrimitive(out.background))
-            heredocHint?.let { put("hint", JsonPrimitive(it)) }
         }.toString()
     }
 
