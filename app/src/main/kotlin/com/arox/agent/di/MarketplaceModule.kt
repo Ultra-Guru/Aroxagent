@@ -4,6 +4,7 @@ import android.content.Context
 import com.arox.agent.core.tools.marketplace.ClawHubSource
 import com.arox.agent.core.tools.marketplace.GithubMcpSource
 import com.arox.agent.core.tools.marketplace.HubSource
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.McpSoSource
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.marketplace.OfficialRegistrySource
@@ -26,6 +27,17 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MarketplaceModule {
+
+    /**
+     * 市场安装账本（market.lock）：技能 / MCP / 连接器三种注册表的共同索引——
+     * 装了什么 / 从哪来 / 内容指纹。单例，文件在 files/market/market.lock；
+     * 不参与安装流程，写盘失败不阻断安装（见 docs/market-ledger.md）。
+     */
+    @Provides
+    @Singleton
+    fun provideMarketLedger(@ApplicationContext context: Context): MarketLedger {
+        return MarketLedger(File(context.filesDir, "market/market.lock"))
+    }
 
     /**
      * 魔搭（ModelScope）技能源：对接官方 modelscope/modelscope-skills 仓库。
