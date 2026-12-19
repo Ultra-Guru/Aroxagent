@@ -8,6 +8,7 @@ import com.arox.agent.core.tools.ToolUsageTracker
 import com.arox.agent.core.tools.connector.ConnectorDef
 import com.arox.agent.core.tools.connector.ConnectorRegistry
 import com.arox.agent.core.tools.marketplace.ClawHubSource
+import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.mcp.McpConfigImport
 import com.arox.agent.core.tools.mcp.McpConfigValidator
@@ -68,6 +69,9 @@ class MarketViewModel @Inject constructor(
     // Plugin System v2：统一插件门面（双形态目录 / 功能插件启停装卸）
     private val unifiedPluginRegistry: UnifiedPluginRegistry,
     internal val installManager: MarketInstallManager,
+    // 市场安装账本同步漏斗：卸载出账 / 对账安全网 / 已装清单的来源·时间·漂移投影
+    // （见 MarketViewModelLedger.kt 与 docs/market-ledger.md）。
+    internal val ledgerSync: MarketLedgerSync,
     private val modelScopeSource: ModelScopeSource,
     private val clawHubSource: ClawHubSource,
     // 官方 Hub 仓库（技能 + MCP 双目录）——独立状态域，God-file 预算拆分
@@ -223,6 +227,9 @@ class MarketViewModel @Inject constructor(
 
     /** 全量刷新（IO 线程）：技能/MCP/连接器/插件快照 + cs-mem 健康数据。保留集成源列表避免安装后列表闪失。 */
     fun refresh() {
+        // 账本安全网：「我的成员」（已安装）视图加载时对账孤儿条目 —— fire-and-forget，
+        // 失败吞掉留痕，绝不阻塞列表与 UI（见 MarketViewModelLedger.kt）。
+        if (_uiState.value.scope == MarketScope.INSTALLED) reconcileLedger()
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) { snapshotState() } ?: return@launch
             _uiState.update { state -> snapshot.copy(
@@ -292,6 +299,8 @@ class MarketViewModel @Inject constructor(
             // cs-mem 健康批量投影：为每个已安装技能取 energy/crystallized/lastUsedAt/success/failure
             val healthMap = skillAnalytics.batchProjectSkillHealth(installedIds.toList())
 
+            val ledgerSkills = skillLedger(installed)
+
             val skills = installed.map {
                 val h = healthMap[it.manifest.id]
                 MarketSkillRow(
@@ -313,7 +322,9 @@ class MarketViewModel @Inject constructor(
                     version = it.manifest.version,
                     trustLevel = it.manifest.trustLevel,
                     bundled = it.manifest.bundled,
-                    scope = it.manifest.scope
+                    scope = it.manifest.scope,
+                    // 账本投影（来源 / 安装时刻 / 漂移）：无账本条目为 null，卡片不显示
+                    ledger = ledgerSkills[it.manifest.id]
                 )
             }
             val templates = skillMenuProvider.getBuiltinTemplates().map { t ->
@@ -327,7 +338,9 @@ class MarketViewModel @Inject constructor(
                 )
             }
             val connected = mcpManager.getConnectedServers().toSet()
-            val mcps = mcpManager.getConfigs().map {
+            val configs = mcpManager.getConfigs()
+            val ledgerMcps = mcpLedger(configs)
+            val mcps = configs.map {
                 MarketMcpRow(
                     name = it.name,
                     endpoint = it.endpointSummary(),
@@ -335,10 +348,13 @@ class MarketViewModel @Inject constructor(
                     enabled = it.enabled,
                     connected = it.name in connected,
                     builtin = it.transport == McpTransport.BUILTIN,
-                    scope = it.scope
+                    scope = it.scope,
+                    ledger = ledgerMcps[it.name]
                 )
             }
             val connectors = connectorRegistry.getAll()
+            // 账本投影（防御式）：任何失败 → 空投影，列表照常展示，只是不带来源 / 漂移
+            val ledgerConnectors = connectorLedger(connectors)
             val loaded = pluginManager.loadedPlugins.value.keys
             val plugins = pluginManager.discoverPlugins().map {
                 MarketPluginRow(it.packageName, it.label, it.packageName in loaded)
@@ -352,6 +368,7 @@ class MarketViewModel @Inject constructor(
                 skillTemplates = templates,
                 mcps = mcps,
                 connectors = connectors,
+                connectorLedger = ledgerConnectors,
                 plugins = plugins,
                 installedPlugins = installedPlugins,
                 installedModelScopeIds = installedIds
@@ -361,8 +378,14 @@ class MarketViewModel @Inject constructor(
 
     fun selectTab(tab: MarketTab) = _uiState.update { it.copy(selectedTab = tab) }
 
-    /** 切换顶栏视图（市场 ⇄ 已安装管理），保留当前子页签。 */
-    fun selectScope(scope: MarketScope) = _uiState.update { it.copy(scope = scope) }
+    /**
+     * 切换顶栏视图（市场 ⇄ 已安装管理），保留当前子页签。
+     * 切到「已安装管理」即触发一次账本对账（安全网：其它路径的卸载在此收尾）。
+     */
+    fun selectScope(scope: MarketScope) {
+        _uiState.update { it.copy(scope = scope) }
+        if (scope == MarketScope.INSTALLED) reconcileLedger()
+    }
 
     /** 可见的技能列表（scope=all 保留）。 */
     fun visibleSkills(state: MarketUiState): List<MarketSkillRow> {
@@ -421,7 +444,8 @@ class MarketViewModel @Inject constructor(
 
     fun removeConnector(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            connectorRegistry.remove(id)
+            // 账本同步漏斗：注册表移除成功后才删账本条目（失败时条目保留）
+            ledgerSync.removeConnector(id)
             message(languageManager.getString(R.string.market_connector_removed).format(id))
             refresh()
         }

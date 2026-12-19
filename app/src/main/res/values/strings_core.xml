@@ -931,6 +931,10 @@
     <string name="gate_opt_allow_once_desc">You will be asked again next time</string>
     <string name="gate_opt_deny">Deny</string>
     <string name="gate_opt_deny_desc">Don\'t run — let the Agent use a different approach</string>
+    <!-- 手机操控 ·「每步确认」提问卡（AndroidPhonePort.confirmStep，经 LanguageManager 取词） -->
+    <string name="phone_confirm_title_fmt">Phone control needs your confirmation: %1$s</string>
+    <string name="phone_confirm_desc_fmt">This app is set to confirm each step. About to run: %1$s (app %2$s). Without an answer within %3$d seconds this step is NOT executed.</string>
+    <string name="phone_confirm_allow_desc">Run this one step only. The next step will ask again.</string>
     <string name="tool_cat_shell">Shell execution</string>
     <string name="tool_cat_file">File operations</string>
     <string name="tool_cat_terminal">Terminal runtime</string>

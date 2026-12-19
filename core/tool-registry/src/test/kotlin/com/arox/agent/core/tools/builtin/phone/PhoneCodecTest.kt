@@ -136,6 +136,50 @@ class PhoneCodecTest {
     }
 
     @Test
+    fun `app rule codec round-trips in stable order and drops malformed lines defensively`() {
+        assertEquals(PhoneAppRule.BLOCK, PhoneAppRule.fromCode("block"))
+        assertEquals(PhoneAppRule.CONFIRM_EACH, PhoneAppRule.fromCode(" Confirm_Each "))
+        assertEquals("未知 / 空值折叠为照常", PhoneAppRule.NORMAL, PhoneAppRule.fromCode("NOPE"))
+        assertEquals(PhoneAppRule.NORMAL, PhoneAppRule.fromCode(null))
+        assertEquals(PhoneAppRule.NORMAL, PhoneAppRule.fromCode("  "))
+
+        val rules = mapOf(
+            "com.tencent.mm" to PhoneAppRule.BLOCK,
+            "com.example.chat" to PhoneAppRule.CONFIRM_EACH,
+            "com.example.plain" to PhoneAppRule.NORMAL
+        )
+        val encoded = PhoneAppRuleCodec.encode(rules)
+        assertEquals("com.example.chat=CONFIRM_EACH\ncom.tencent.mm=BLOCK", encoded)
+        assertEquals(
+            mapOf("com.tencent.mm" to PhoneAppRule.BLOCK, "com.example.chat" to PhoneAppRule.CONFIRM_EACH),
+            PhoneAppRuleCodec.decode(encoded)
+        )
+        // 防御式解码：不是整行「包名=规则码」的行 / 未知规则码 / 照常条目全部跳过，不抛
+        val decoded = PhoneAppRuleCodec.decode(
+            "com.a.app=block\nnot a rule line\n=com=BLOCK\ncom.b.app=WHATEVER\n" +
+                "com.c.app=NORMAL\n\n  com.d.app=CONFIRM_EACH  \ncom.e.app=BLOCK trailing"
+        )
+        assertEquals(
+            mapOf("com.a.app" to PhoneAppRule.BLOCK, "com.d.app" to PhoneAppRule.CONFIRM_EACH),
+            decoded
+        )
+        assertTrue(PhoneAppRuleCodec.decode(null).isEmpty())
+        assertTrue(PhoneAppRuleCodec.decode("   ").isEmpty())
+        assertEquals("", PhoneAppRuleCodec.encode(emptyMap()))
+        // 同一份规则表 → 字节级稳定（插入顺序无关）
+        assertEquals(
+            encoded,
+            PhoneAppRuleCodec.encode(
+                linkedMapOf(
+                    "com.example.plain" to PhoneAppRule.NORMAL,
+                    "com.tencent.mm" to PhoneAppRule.BLOCK,
+                    "com.example.chat" to PhoneAppRule.CONFIRM_EACH
+                )
+            )
+        )
+    }
+
+    @Test
     fun `session finds by text or id expires with time and invalidates on demand`() {
         var now = 1_000L
         val session = PhoneSession(enabled = { true }, clock = { now })

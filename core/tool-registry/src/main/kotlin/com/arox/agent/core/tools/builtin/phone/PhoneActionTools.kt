@@ -18,7 +18,10 @@ import kotlinx.serialization.json.JsonObject
  *
  * 单动作与批量脚本共用同一套步骤实现（[doTap] / [doSwipe] / [doType] /
  * [doKey] / [doOpen] / [doWait]）：每一步都过「总开关 → 就绪 → 安全区域」
- * 三道门，成功后旧编号立即作废并等待界面稳定。
+ * 三道门，成功后旧编号立即作废并等待界面稳定。安全区域门里叠加了用户的
+ * 逐应用规则（[PhoneActionGate]）：「不碰」一律拒绝，「每步确认」每个动作
+ * 步骤向用户要一次同意——批量脚本的每一步各问一次，首个拒绝处停下；导航类
+ * 按键（BACK / HOME / RECENTS / WAKE / NOTIFICATIONS）保持豁免。
  *
  * 超越点（相对业界同类的单步工具）：
  * - **一步一验证**：每个动作的返回体自带动作后的紧凑屏幕观察，模型不必
@@ -42,9 +45,9 @@ internal const val PASSWORD_HANDOFF =
     "PASSWORD_HANDOFF: 当前聚焦的是密码 / 验证码输入框。密码与验证码必须由用户亲自输入——" +
         "请提示用户完成这一步，然后继续。"
 
-/** 三道门（总开关 / 就绪 / 安全区域）；返回 null = 放行。 */
-internal suspend fun PhoneController.gateAction(skipZone: Boolean = false): String? =
-    gateEnabled() ?: gateReady() ?: if (skipZone) null else gateZone()
+/** 三道门（总开关 / 就绪 / 安全区域）；返回 null = 放行。[actionLabel] 供「每步确认」弹窗展示。 */
+internal suspend fun PhoneController.gateAction(actionLabel: String, skipZone: Boolean = false): String? =
+    gateEnabled() ?: gateReady() ?: if (skipZone) null else gateZone(actionLabel)
 
 /** 把步骤结果渲染成单动作工具的返回体。 */
 private suspend fun PhoneController.finish(outcome: StepOutcome): String = when (outcome) {
@@ -62,7 +65,9 @@ internal suspend fun PhoneController.doTap(
 ): StepOutcome {
     gateEnabled()?.let { return StepOutcome.Stop(it) }
     gateReady()?.let { return StepOutcome.Stop(it) }
-    val coords: IntArray = when {
+    val kind = if (long) "long-press" else "tap"
+    // 目标坐标 + 给「每步确认」弹窗看的动作描述
+    val (coords, actionLabel) = when {
         index != null -> {
             if (!session.hasFreshObservation()) {
                 return StepOutcome.Stop(STALE_OBSERVATION)
@@ -71,7 +76,7 @@ internal suspend fun PhoneController.doTap(
                 ?: return StepOutcome.Stop(
                     "NO_SUCH_ELEMENT: 编号 $index 不在最近一次观察里（界面可能已变化）。请重新 PhoneScreen 后再按新编号点击。"
                 )
-            intArrayOf(element.centerX, element.centerY)
+            intArrayOf(element.centerX, element.centerY) to "$kind index $index"
         }
         !text.isNullOrBlank() || !id.isNullOrBlank() -> {
             if (!session.hasFreshObservation()) observe()
@@ -80,13 +85,19 @@ internal suspend fun PhoneController.doTap(
                     "ELEMENT_NOT_FOUND: 没有匹配 text=\"$text\" id=\"$id\" 的元素。" +
                         PhoneObservationCodec.NOTES_FOOTER
                 )
-            intArrayOf(element.centerX, element.centerY)
+            val by = when {
+                !text.isNullOrBlank() && !id.isNullOrBlank() -> "text=\"$text\" id=\"$id\""
+                !text.isNullOrBlank() -> "text=\"$text\""
+                else -> "id=\"$id\""
+            }
+            intArrayOf(element.centerX, element.centerY) to "$kind $by"
         }
-        x != null && y != null -> intArrayOf(x, y)
+        x != null && y != null -> intArrayOf(x, y) to "$kind ($x,$y)"
         else -> return StepOutcome.Stop("BAD_ARGS: 需要 index / text / id / (x, y) 四选一。")
     }
     // 目标解析可能刚做过观察（文本 / 编号路径）：此刻按最新前台做安全区域判定
-    gateZone()?.let { return StepOutcome.Stop(it) }
+    // （逐应用规则：不碰 / 每步确认在这里生效）
+    gateZone(actionLabel)?.let { return StepOutcome.Stop(it) }
     val result = tap(coords[0], coords[1], long)
     if (!result.success) return StepOutcome.Stop("TAP_FAILED: ${result.message}")
     settle()
@@ -100,7 +111,15 @@ internal suspend fun PhoneController.doSwipe(
     findText: String?,
     maxSwipes: Int
 ): StepOutcome {
-    gateAction()?.let { return StepOutcome.Stop(it) }
+    // 一个步骤只确认一次：滚动查找最多翻 maxSwipes 屏，属同一步骤（弹窗如实写明）
+    val actionLabel = if (!findText.isNullOrBlank()) {
+        "scroll until \"$findText\" appears (up to ${maxSwipes.coerceIn(1, 10)} swipes)"
+    } else if (x1 != null && y1 != null && x2 != null && y2 != null) {
+        "swipe ($x1,$y1)->($x2,$y2)"
+    } else {
+        "swipe ${direction?.lowercase() ?: "up"}"
+    }
+    gateAction(actionLabel)?.let { return StepOutcome.Stop(it) }
     val obs = session.lastObservation?.takeIf { session.hasFreshObservation() } ?: observe()
     val width = obs.width.takeIf { it > 0 } ?: DEFAULT_WIDTH
     val height = obs.height.takeIf { it > 0 } ?: DEFAULT_HEIGHT
@@ -144,12 +163,24 @@ internal suspend fun PhoneController.doSwipe(
 }
 
 internal suspend fun PhoneController.doType(text: String, enter: Boolean, replace: Boolean): StepOutcome {
-    gateAction()?.let { return StepOutcome.Stop(it) }
-    // 密码防线：观察聚焦元素，password 一律交还用户（确定性，不靠模型自觉）
+    gateEnabled()?.let { return StepOutcome.Stop(it) }
+    gateReady()?.let { return StepOutcome.Stop(it) }
+    // 密码防线：观察聚焦元素，password 一律交还用户（确定性，不靠模型自觉）。
+    // 先于安全区域门：注定要交还用户的一步不去打扰用户做「每步确认」。
     val observation = observe()
     val focused = observation.elements.firstOrNull { it.focused && it.editable }
         ?: observation.elements.firstOrNull { it.focused }
     if (focused?.password == true) return StepOutcome.Stop(PASSWORD_HANDOFF)
+    // 安全区域门按最新前台判定（含逐应用规则 / 每步确认）；确认弹窗展示打码后的输入预览
+    val shown = SensitiveMasker.mask(text.take(TYPE_LABEL_CHARS))
+    val actionLabel = buildString {
+        append("type \"").append(shown)
+        if (text.length > TYPE_LABEL_CHARS) append("…")
+        append('"')
+        if (replace) append(" (replace)")
+        if (enter) append(" +enter")
+    }
+    gateZone(actionLabel)?.let { return StepOutcome.Stop(it) }
     val result = typeText(text, replace)
     if (!result.success) return StepOutcome.Stop("TYPE_FAILED: ${result.message}")
     var note = if (focused == null) " (no focused input detected)" else ""
@@ -166,14 +197,17 @@ internal suspend fun PhoneController.doType(text: String, enter: Boolean, replac
 }
 
 internal suspend fun PhoneController.doKey(key: PhoneKey, count: Int): StepOutcome {
-    gateAction(skipZone = key in NAVIGATION_KEYS)?.let { return StepOutcome.Stop(it) }
-    repeat(count.coerceIn(1, 10)) {
+    // 导航类按键不受安全区域门约束（否则会在受保护 / 不碰的应用里困住）——逐应用规则同样豁免
+    val presses = count.coerceIn(1, 10)
+    val actionLabel = "key ${key.name}${if (presses > 1) " x$presses" else ""}"
+    gateAction(actionLabel, skipZone = key in NAVIGATION_KEYS)?.let { return StepOutcome.Stop(it) }
+    repeat(presses) {
         val result = pressKey(key)
         if (!result.success) return StepOutcome.Stop("KEY_FAILED(${key.name}): ${result.message}")
-        if (count > 1) delay(PRESS_GAP_MS)
+        if (presses > 1) delay(PRESS_GAP_MS)
     }
     settle()
-    return StepOutcome.Ok("key ${key.name}${if (count > 1) " x$count" else ""} ok")
+    return StepOutcome.Ok("key ${key.name}${if (presses > 1) " x$presses" else ""} ok")
 }
 
 internal suspend fun PhoneController.doOpen(app: String): StepOutcome {
@@ -424,3 +458,5 @@ private const val DEFAULT_HEIGHT = 2400
 private const val DEFAULT_SWIPE_MS = 300L
 private const val PRESS_GAP_MS = 120L
 private const val WAIT_POLL_MS = 500L
+/** 「每步确认」弹窗里的输入预览上限（超出截断；先经 SensitiveMasker 打码）。 */
+private const val TYPE_LABEL_CHARS = 60
