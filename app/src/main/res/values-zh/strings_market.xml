@@ -443,4 +443,11 @@
     <string name="market_extension_wizard_grammar">一种语法装所有生态 —— 自动识别来源、预览将装内容（目标注册表 / 运行时域 / 权限 / 脚本），经与 Agent 相同的统一闸门安装。</string>
     <string name="market_extension_wizard_confirm">我已把预览内容展示给用户，用户同意安装</string>
     <string name="market_extension_wizard_preview">预览</string>
+    <!-- ═══ 安装账本（market.lock）：已装卡片的来源 / 安装时刻 / 漂移徽标 ═══ -->
+    <string name="market_ledger_source_time">来源 %1$s · %2$s</string>
+    <string name="market_ledger_drift_badge">内容已改动</string>
+    <string name="market_ledger_source_builtin">内置模板</string>
+    <string name="market_ledger_source_manifest">manifest 清单</string>
+    <string name="market_ledger_source_zip">ZIP 导入</string>
+    <string name="market_ledger_source_manual">手动添加</string>
 </resources>

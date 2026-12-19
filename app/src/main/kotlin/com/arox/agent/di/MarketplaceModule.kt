@@ -1,16 +1,23 @@
 package com.arox.agent.di
 
 import android.content.Context
+import com.arox.agent.core.logging.AppLogger
+import com.arox.agent.core.logging.LogCategory
+import com.arox.agent.core.tools.connector.ConnectorRegistry
 import com.arox.agent.core.tools.marketplace.ClawHubSource
 import com.arox.agent.core.tools.marketplace.GithubMcpSource
 import com.arox.agent.core.tools.marketplace.HubSource
 import com.arox.agent.core.tools.marketplace.MarketLedger
+import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.McpSoSource
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.marketplace.OfficialRegistrySource
 import com.arox.agent.core.tools.marketplace.OperitPluginSource
 import com.arox.agent.core.tools.marketplace.PulseMcpSource
+import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.core.tools.skill.SkillRegistry
 import com.arox.agent.github.GithubTokenManager
+import com.arox.agent.marketplace.MarketRegistryLedgerPorts
 import com.arox.agent.marketplace.PulseMcpCredentialsStore
 import com.arox.agent.marketplace.ProotSandboxCommandRunner
 import com.arox.agent.platform.terminal.proot.PRootCapabilitySource
@@ -38,6 +45,26 @@ object MarketplaceModule {
     fun provideMarketLedger(@ApplicationContext context: Context): MarketLedger {
         return MarketLedger(File(context.filesDir, "market/market.lock"))
     }
+
+    /**
+     * 账本同步漏斗：市场页的卸载出账 / 对账安全网 / 已装清单投影都经它，
+     * 「注册表移除成功才删账本条目」的纪律只住在这一个对象里。端口接三张注册表
+     * （[com.arox.agent.marketplace.MarketRegistryLedgerPorts]）；留痕桥接到 AppLogger。
+     */
+    @Provides
+    @Singleton
+    fun provideMarketLedgerSync(
+        ledger: MarketLedger,
+        skillRegistry: SkillRegistry,
+        mcpManager: McpManager,
+        connectorRegistry: ConnectorRegistry
+    ): MarketLedgerSync = MarketLedgerSync(
+        ledger = ledger,
+        ports = MarketRegistryLedgerPorts(skillRegistry, mcpManager, connectorRegistry),
+        log = { message ->
+            AppLogger.instance.warn(LogCategory.PLUGIN, "MarketLedger", message)
+        }
+    )
 
     /**
      * 魔搭（ModelScope）技能源：对接官方 modelscope/modelscope-skills 仓库。

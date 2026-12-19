@@ -427,6 +427,11 @@ internal fun InstalledSkillsTab(state: MarketUiState, viewModel: MarketViewModel
                     }
                 }
             )
+            // 安装账本行（有账本条目才显示）：来源 · 安装时刻，内容漂移时带「内容已改动」徽标
+            skill.ledger?.let { ledger ->
+                Spacer(modifier = Modifier.height(2.dp))
+                MarketLedgerFootnote(ledger)
+            }
             // 能量条
             Spacer(modifier = Modifier.height(4.dp))
             MarketEnergyBar(energy = skill.energy)
@@ -511,95 +516,102 @@ internal fun InstalledMcpTab(state: MarketUiState, viewModel: MarketViewModel) {
             }
         }
     ) { server ->
-        MarketCard(
-            // 内置服务器（进程内 transport，App 预置）加「内置」标记与用户自建区分。
-            title = if (server.builtin) {
-                stringResource(R.string.market_builtin_name, server.name)
-            } else {
-                server.name
-            },
-            subtitle = server.endpoint,
-            description = when (server.transport) {
-                McpTransport.STDIO -> stringResource(R.string.market_transport_stdio)
-                McpTransport.SSE -> stringResource(R.string.market_transport_sse)
-                McpTransport.HTTP -> stringResource(R.string.market_transport_http)
-                McpTransport.BUILTIN -> stringResource(R.string.market_transport_builtin)
-            },
-            trailing = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MarketStatusChip(
-                        text = when {
-                            server.connected -> stringResource(R.string.market_status_connected)
-                            server.enabled -> stringResource(R.string.market_status_offline)
-                            else -> stringResource(R.string.market_status_disabled)
-                        },
-                        positive = server.connected
-                    )
-                    Switch(
-                        checked = server.enabled,
-                        onCheckedChange = { viewModel.toggleMcp(server.name, it) }
-                    )
-                    // #205 启动时间线：tracker 里留过底的服务器可回放真实
-                    // 启动史（pid/argv/serverInfo/stderr），排障「刚才为什么没连上」。
-                    if (viewModel.hasMcpTimeline(server.name)) {
-                        TextButton(
-                            onClick = { viewModel.showMcpTimeline(server.name) }
-                        ) {
-                            Text(stringResource(R.string.market_mcp_timeline))
-                        }
-                    }
-                    // 配置编辑：改 URL / 命令 / 参数 / 环境变量 / 沙箱开关；
-                    // BUILTIN 是进程内预置 —— 也有配置入口（作用域/启停/连接/
-                    // GitHub 账号，见 BuiltinMcpConfigDialog），补齐「所有 MCP
-                    // 都有配置按钮」的产品要求。
-                    if (server.builtin) {
-                        TextButton(
-                            enabled = state.mcpConnecting != server.name,
-                            onClick = { builtinConfigFor = server }
-                        ) {
-                            Text(stringResource(R.string.market_mcp_config))
-                        }
-                    } else {
-                        TextButton(
-                            enabled = state.mcpConnecting != server.name,
-                            onClick = { viewModel.openMcpEditor(server.name) }
-                        ) {
-                            Text(stringResource(R.string.market_mcp_edit_action))
-                        }
-                    }
-                    TextButton(
-                        // 连接中禁用该行按钮防双击并发重连（断开不受影响）
-                        enabled = state.mcpConnecting != server.name,
-                        onClick = {
-                            if (server.connected) viewModel.disconnectMcp(server.name)
-                            else viewModel.connectMcp(server.name)
-                        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            MarketCard(
+                // 内置服务器（进程内 transport，App 预置）加「内置」标记与用户自建区分。
+                title = if (server.builtin) {
+                    stringResource(R.string.market_builtin_name, server.name)
+                } else {
+                    server.name
+                },
+                subtitle = server.endpoint,
+                description = when (server.transport) {
+                    McpTransport.STDIO -> stringResource(R.string.market_transport_stdio)
+                    McpTransport.SSE -> stringResource(R.string.market_transport_sse)
+                    McpTransport.HTTP -> stringResource(R.string.market_transport_http)
+                    McpTransport.BUILTIN -> stringResource(R.string.market_transport_builtin)
+                },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            when {
-                                server.connected -> stringResource(R.string.market_mcp_stop)
-                                state.mcpConnecting == server.name -> stringResource(R.string.market_connecting)
-                                else -> stringResource(R.string.market_mcp_start)
+                        MarketStatusChip(
+                            text = when {
+                                server.connected -> stringResource(R.string.market_status_connected)
+                                server.enabled -> stringResource(R.string.market_status_offline)
+                                else -> stringResource(R.string.market_status_disabled)
+                            },
+                            positive = server.connected
+                        )
+                        Switch(
+                            checked = server.enabled,
+                            onCheckedChange = { viewModel.toggleMcp(server.name, it) }
+                        )
+                        // #205 启动时间线：tracker 里留过底的服务器可回放真实
+                        // 启动史（pid/argv/serverInfo/stderr），排障「刚才为什么没连上」。
+                        if (viewModel.hasMcpTimeline(server.name)) {
+                            TextButton(
+                                onClick = { viewModel.showMcpTimeline(server.name) }
+                            ) {
+                                Text(stringResource(R.string.market_mcp_timeline))
                             }
-                        )
-                    }
-                    TextButton(
-                        // 内置服务器随 App 预置/自愈，不提供删除入口
-                        enabled = !server.builtin,
-                        onClick = { if (!server.builtin) pendingDelete = server }
-                    ) {
-                        Text(
-                            stringResource(R.string.market_action_delete),
-                            color = if (server.builtin) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.error
-                        )
+                        }
+                        // 配置编辑：改 URL / 命令 / 参数 / 环境变量 / 沙箱开关；
+                        // BUILTIN 是进程内预置 —— 也有配置入口（作用域/启停/连接/
+                        // GitHub 账号，见 BuiltinMcpConfigDialog），补齐「所有 MCP
+                        // 都有配置按钮」的产品要求。
+                        if (server.builtin) {
+                            TextButton(
+                                enabled = state.mcpConnecting != server.name,
+                                onClick = { builtinConfigFor = server }
+                            ) {
+                                Text(stringResource(R.string.market_mcp_config))
+                            }
+                        } else {
+                            TextButton(
+                                enabled = state.mcpConnecting != server.name,
+                                onClick = { viewModel.openMcpEditor(server.name) }
+                            ) {
+                                Text(stringResource(R.string.market_mcp_edit_action))
+                            }
+                        }
+                        TextButton(
+                            // 连接中禁用该行按钮防双击并发重连（断开不受影响）
+                            enabled = state.mcpConnecting != server.name,
+                            onClick = {
+                                if (server.connected) viewModel.disconnectMcp(server.name)
+                                else viewModel.connectMcp(server.name)
+                            }
+                        ) {
+                            Text(
+                                when {
+                                    server.connected -> stringResource(R.string.market_mcp_stop)
+                                    state.mcpConnecting == server.name -> stringResource(R.string.market_connecting)
+                                    else -> stringResource(R.string.market_mcp_start)
+                                }
+                            )
+                        }
+                        TextButton(
+                            // 内置服务器随 App 预置/自愈，不提供删除入口
+                            enabled = !server.builtin,
+                            onClick = { if (!server.builtin) pendingDelete = server }
+                        ) {
+                            Text(
+                                stringResource(R.string.market_action_delete),
+                                color = if (server.builtin) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                else MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
+            )
+            // 安装账本行（有账本条目才显示）：来源 · 安装时刻，内容漂移时带「内容已改动」徽标
+            server.ledger?.let { ledger ->
+                Spacer(modifier = Modifier.height(2.dp))
+                MarketLedgerFootnote(ledger)
             }
-        )
+        }
     }
 
     pendingDelete?.let { server ->
@@ -669,33 +681,42 @@ internal fun InstalledConnectorsTab(state: MarketUiState, viewModel: MarketViewM
             }
         }
     ) { connector ->
-        MarketCard(
-            title = connector.name,
-            subtitle = connector.id,
-            description = connector.type + if (connector.endpoint.isNotBlank()) " · ${connector.endpoint}" else "",
-            trailing = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (connector.builtin) {
-                        MarketStatusChip(
-                            text = stringResource(R.string.market_builtin),
-                            positive = false
-                        )
-                    }
-                    Switch(
-                        checked = connector.enabled,
-                        onCheckedChange = { viewModel.toggleConnector(connector.id, it) }
-                    )
-                    TextButton(
-                        onClick = { pendingDelete = connector }
+        // 安装账本投影按 id 旁挂（连接器行直接复用 ConnectorDef）
+        val ledger = state.connectorLedger[connector.id]
+        Column(modifier = Modifier.fillMaxWidth()) {
+            MarketCard(
+                title = connector.name,
+                subtitle = connector.id,
+                description = connector.type + if (connector.endpoint.isNotBlank()) " · ${connector.endpoint}" else "",
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(stringResource(R.string.market_action_delete), color = MaterialTheme.colorScheme.error)
+                        if (connector.builtin) {
+                            MarketStatusChip(
+                                text = stringResource(R.string.market_builtin),
+                                positive = false
+                            )
+                        }
+                        Switch(
+                            checked = connector.enabled,
+                            onCheckedChange = { viewModel.toggleConnector(connector.id, it) }
+                        )
+                        TextButton(
+                            onClick = { pendingDelete = connector }
+                        ) {
+                            Text(stringResource(R.string.market_action_delete), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
+            )
+            // 安装账本行（有账本条目才显示）：来源 · 安装时刻，内容漂移时带「内容已改动」徽标
+            ledger?.let {
+                Spacer(modifier = Modifier.height(2.dp))
+                MarketLedgerFootnote(it)
             }
-        )
+        }
     }
 
     pendingDelete?.let { connector ->
@@ -759,44 +780,51 @@ internal fun InstalledIntegrationsTab(state: MarketUiState, viewModel: MarketVie
             }
         }
     ) { skill ->
-        MarketCard(
-            title = skill.name,
-            subtitle = skill.id,
-            description = skill.description,
-            trailing = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    MarketStatusChip(
-                        text = when {
-                            skill.id.startsWith("ms-") -> stringResource(R.string.market_source_modelscope)
-                            skill.id.startsWith("ch-") -> "ClawHub"
-                            else -> "GitHub"
-                        },
-                        positive = false
-                    )
-                    if (skill.needsConfig) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            MarketCard(
+                title = skill.name,
+                subtitle = skill.id,
+                description = skill.description,
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         MarketStatusChip(
-                            text = stringResource(R.string.market_skill_needs_config),
+                            text = when {
+                                skill.id.startsWith("ms-") -> stringResource(R.string.market_source_modelscope)
+                                skill.id.startsWith("ch-") -> "ClawHub"
+                                else -> "GitHub"
+                            },
                             positive = false
                         )
-                    }
-                    Switch(
-                        // per-scope：开关读写当前市场分级对应工位（另一侧独立）
-                        checked = skill.enabled,
-                        onCheckedChange = { viewModel.toggleSkill(skill.id, it) }
-                    )
-                    IconButton(onClick = { pendingUninstall = skill }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = stringResource(R.string.market_cd_uninstall_skill),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (skill.needsConfig) {
+                            MarketStatusChip(
+                                text = stringResource(R.string.market_skill_needs_config),
+                                positive = false
+                            )
+                        }
+                        Switch(
+                            // per-scope：开关读写当前市场分级对应工位（另一侧独立）
+                            checked = skill.enabled,
+                            onCheckedChange = { viewModel.toggleSkill(skill.id, it) }
                         )
+                        IconButton(onClick = { pendingUninstall = skill }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.market_cd_uninstall_skill),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
+            )
+            // 安装账本行（有账本条目才显示）：来源 · 安装时刻，内容漂移时带「内容已改动」徽标
+            skill.ledger?.let { ledger ->
+                Spacer(modifier = Modifier.height(2.dp))
+                MarketLedgerFootnote(ledger)
             }
-        )
+        }
     }
 
     pendingUninstall?.let { skill ->
