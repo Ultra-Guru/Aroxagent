@@ -70,5 +70,9 @@ class AutonomyLevelTest {
         assertFalse(text.contains("ONE batch"))
         assertTrue(text.contains("assumptions and risks"))
         assertTrue(text.contains("report the blocker"))
+        // 宿主权限门如实表述：模型不提问，但危险操作仍可能弹宿主自己的确认框
+        assertTrue(text.contains("Do not ask the user questions while executing"))
+        assertTrue(text.contains("never retry or work around a declined one"))
+        assertFalse(text.contains("Never surface any question"))
     }
 }

@@ -4,6 +4,7 @@ import com.arox.agent.core.codetools.CodeWorkspaceRoots
 import com.arox.agent.core.codetools.diagnostics.CodeDiagnostics
 import com.arox.agent.core.codetools.diagnostics.appendDiagnostics
 import com.arox.agent.core.codetools.edit.FuzzyReplacer
+import com.arox.agent.core.codetools.io.FileReadLedger
 import com.arox.agent.core.codetools.io.FileWriteGuard
 import com.arox.agent.core.codetools.io.TextFileStyle
 import com.arox.agent.core.tools.ToolArguments
@@ -127,6 +128,7 @@ class CodeEditTool(
                 )
             }
             FileWriteGuard.writeFileAtomically(file, newString)
+            FileReadLedger.mark(file)
             return ToolResult.ok(
                 appendDiagnostics(
                     "✅ created $path (${newString.count { it == '\n' } + 1} lines, ${newString.length} chars)",
@@ -154,6 +156,18 @@ class CodeEditTool(
             )
         }
 
+        // 先读后改（代码强制）：既有文件必须在「仍然新鲜」的状态下被读过——没读过，
+        // 或读后被 shell / Git / 编辑器改过，一律拒绝。模型照提示补一次 CodeRead
+        // 即可重试；盲改（凭记忆里的旧内容）在这里被确定性挡住。
+        if (!FileReadLedger.isFresh(file)) {
+            return ToolResult.invalid(
+                "path",
+                "edit refused: $path has not been read in this session, or it changed since the " +
+                    "last read — read it before editing",
+                "Call CodeRead with path \"$path\" first, then repeat this edit."
+            )
+        }
+
         // 读原文：保留 BOM / 探测 CRLF（TextFileStyle 归一到 LF 做匹配，写出时
         // 按原行尾风格还原）
         val raw = file.readText(Charsets.UTF_8)
@@ -175,6 +189,7 @@ class CodeEditTool(
             is FuzzyReplacer.Outcome.Replaced -> {
                 val output = style.apply(outcome.newContent)
                 FileWriteGuard.writeFileAtomically(file, output)
+                FileReadLedger.mark(file)
                 // diff 在归一形态（LF、无 BOM）上计算 —— 两侧同为归一形态，
                 // 行尾差异不会把局部编辑夸大成全文件变更。
                 val diff = UnifiedDiff.mini(normalized, outcome.newContent, path, 6)

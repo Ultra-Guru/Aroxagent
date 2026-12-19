@@ -155,7 +155,9 @@ internal object EnginePrompts {
             appendLine("7. Prefer specific tools (Read, GithubReadFile, browser_*) over raw shell when both work;")
             appendLine("   use shell when no dedicated tool fits. Prefer parallel tool calls for independent reads.")
             appendLine("8. Not every capability is pre-loaded: when no listed tool fits, call ToolSearch to find")
-            appendLine("   the right tool in the catalog, then ToolOpen to load it — it becomes callable immediately.")
+            // 工具计划在每轮请求前建立：本轮 ToolOpen 打开的工具从下一轮起可调用
+            //（与下方 Capability Expansion Playbook / Tool Catalog 两处口径一致）。
+            appendLine("   the right tool in the catalog, then ToolOpen to load it — it becomes callable on your next turn.")
             appendLine("   If nothing installed fits either, climb the Capability Expansion Playbook (below):")
             appendLine("   skills / MCP servers / Linux toolchains can be searched, installed and connected on demand.")
             appendLine()
@@ -186,7 +188,10 @@ internal object EnginePrompts {
             // “什么场景该用什么终端形态”，顾问在模型违背时按滑窗计数提醒。
             appendLine("## Terminal-Use Policy (MANDATORY)")
             appendLine("- One-shot commands → TerminalExec (structured stdout/stderr/exit_code).")
-            appendLine("- You have started N consecutive one-shot shell commands → for multi-step or long-running work,")
+            // 旧文案是未替换的占位符「You have started N consecutive one-shot shell commands」
+            //（N 原样进了提示词）。真实的连击提醒由 TerminalProactivityAdvisor 在
+            // 触发时单独注入，这里只保留通用指引。
+            appendLine("- When one-shot commands pile up, for multi-step or long-running work")
             appendLine("  switch to a session flow: TerminalCreate → TerminalRun (background if long) → TerminalObserve/TerminalWait.")
             appendLine("  Sessions preserve cwd/env/state across commands. Simple one-liner probes may still use TerminalExec.")
             appendLine("- Interactive programs (gh auth login, python REPL, vim, apt prompts) REQUIRE a session:")

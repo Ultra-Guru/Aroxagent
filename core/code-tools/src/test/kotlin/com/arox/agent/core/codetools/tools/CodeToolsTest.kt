@@ -1,6 +1,8 @@
 package com.arox.agent.core.codetools.tools
 
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
+import com.arox.agent.core.tools.ToolErrorCode
+import com.arox.agent.core.codetools.io.FileReadLedger
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,12 @@ class CodeToolsTest {
 
     private fun roots(root: File): CodeWorkspaceRoots = CodeWorkspaceRoots { root }
 
+    /** 先读后改是代码强制：需要改动既有文件的用例先经 CodeRead 登记一次。 */
+    private suspend fun readFirst(root: File, path: String) {
+        val result = CodeReadTool(roots(root)).executeSafe("""{"path": "$path"}""")
+        assertTrue(result.render(), result.isSuccess)
+    }
+
     // ── CodeRead ────────────────────────────────────────────────────
 
     @Test
@@ -33,6 +41,17 @@ class CodeToolsTest {
         assertTrue(result.render(), result.render().contains("2: line2"))
         assertFalse(result.render(), result.render().contains("3: line3"))
         assertTrue(result.render(), result.render().contains("offset=3"))
+    }
+
+    @Test
+    fun `read treats a utf8 bom file as text, not binary`() = runTest {
+        val root = tmp.newFolder("ws")
+        File(root, "bom.txt").writeText("\uFEFFhello bom")
+
+        val result = CodeReadTool(roots(root)).executeSafe("""{"path": "bom.txt"}""")
+
+        assertTrue(result.render(), result.isSuccess)
+        assertTrue(result.render(), result.render().contains("1: \uFEFFhello bom"))
     }
 
     @Test
@@ -125,6 +144,7 @@ class CodeToolsTest {
         val file = File(root, "code.txt")
         file.writeText("start\n    inner\nend\n")
         val tool = CodeEditTool(roots(root))
+        readFirst(root, "code.txt")
 
         val result = tool.executeSafe(
             """{"path": "code.txt", "old_string": "start\ninner\nend", "new_string": "START\ninner\nEND"}"""
@@ -151,6 +171,7 @@ class CodeToolsTest {
         val root = tmp.newFolder("ws")
         File(root, "dup.txt").writeText("same\nsame\n")
         val tool = CodeEditTool(roots(root))
+        readFirst(root, "dup.txt")
 
         val out = tool.executeSafe(
             """{"path": "dup.txt", "old_string": "same", "new_string": "diff"}"""
@@ -169,9 +190,94 @@ class CodeToolsTest {
         val refused = tool.executeSafe("""{"path": "f.txt", "content": "new"}""").render()
         assertTrue(refused, refused.startsWith("Error"))
 
+        readFirst(root, "f.txt")
         val ok = tool.executeSafe("""{"path": "f.txt", "content": "new", "overwrite": true}""").render()
         assertTrue(ok, ok.contains("overwrote"))
         assertEquals("new", File(root, "f.txt").readText())
+    }
+
+    // ── 先读后改（代码强制）─────────────────────────────────────────
+
+    @Test
+    fun `edit refuses a file that was never read and succeeds after CodeRead`() = runTest {
+        val root = tmp.newFolder("ws-rbe1")
+        val file = File(root, "a.txt")
+        file.writeText("one\n")
+        FileReadLedger.clear()
+        val edit = CodeEditTool(roots(root))
+        val args = """{"path": "a.txt", "old_string": "one", "new_string": "two"}"""
+
+        val refused = edit.executeSafe(args)
+        assertFalse(refused.render(), refused.isSuccess)
+        assertEquals(ToolErrorCode.INVALID_ARGUMENT, refused.error?.code)
+        assertEquals("path", refused.error?.field)
+        assertTrue(refused.render(), refused.render().contains("has not been read"))
+        assertTrue(refused.render(), refused.error?.suggestion.orEmpty().contains("CodeRead"))
+        assertEquals("one\n", file.readText())
+
+        readFirst(root, "a.txt")
+        val ok = edit.executeSafe(args)
+        assertTrue(ok.render(), ok.isSuccess)
+        assertEquals("two\n", file.readText())
+    }
+
+    @Test
+    fun `edit refuses again after the file changed outside the code tools`() = runTest {
+        val root = tmp.newFolder("ws-rbe2")
+        val file = File(root, "b.txt")
+        file.writeText("v1\n")
+        FileReadLedger.clear()
+        val edit = CodeEditTool(roots(root))
+        readFirst(root, "b.txt")
+        val first = edit.executeSafe("""{"path": "b.txt", "old_string": "v1", "new_string": "v2"}""")
+        assertTrue(first.render(), first.isSuccess)
+
+        // 外部改动（shell / Git / 编辑器）：内容变了，并把修改时间明确前移
+        file.writeText("v9\n")
+        file.setLastModified(file.lastModified() + 60_000L)
+
+        val stale = edit.executeSafe("""{"path": "b.txt", "old_string": "v9", "new_string": "v10"}""")
+        assertFalse(stale.render(), stale.isSuccess)
+        assertTrue(stale.render(), stale.render().contains("it changed since the last read"))
+        assertEquals("v9\n", file.readText())
+
+        readFirst(root, "b.txt")
+        val again = edit.executeSafe("""{"path": "b.txt", "old_string": "v9", "new_string": "v10"}""")
+        assertTrue(again.render(), again.isSuccess)
+        assertEquals("v10\n", file.readText())
+    }
+
+    @Test
+    fun `a file created by a code tool can be edited without a separate read`() = runTest {
+        val root = tmp.newFolder("ws-rbe3")
+        FileReadLedger.clear()
+        val create = CodeWriteTool(roots(root)).executeSafe("""{"path": "c.txt", "content": "x\n"}""")
+        assertTrue(create.render(), create.isSuccess)
+
+        val edit = CodeEditTool(roots(root))
+            .executeSafe("""{"path": "c.txt", "old_string": "x", "new_string": "y"}""")
+        assertTrue(edit.render(), edit.isSuccess)
+        assertEquals("y\n", File(root, "c.txt").readText())
+    }
+
+    @Test
+    fun `overwrite needs a fresh read even with overwrite flag`() = runTest {
+        val root = tmp.newFolder("ws-rbe4")
+        val file = File(root, "d.txt")
+        file.writeText("old\n")
+        FileReadLedger.clear()
+        val write = CodeWriteTool(roots(root))
+        val args = """{"path": "d.txt", "content": "new\n", "overwrite": true}"""
+
+        val refused = write.executeSafe(args)
+        assertFalse(refused.render(), refused.isSuccess)
+        assertTrue(refused.render(), refused.render().startsWith("Error: invalid argument"))
+        assertEquals("old\n", file.readText())
+
+        readFirst(root, "d.txt")
+        val ok = write.executeSafe(args)
+        assertTrue(ok.render(), ok.isSuccess)
+        assertEquals("new\n", file.readText())
     }
 
     // ── CodeGlob / CodeGrep ────────────────────────────────────────
