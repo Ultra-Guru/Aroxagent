@@ -524,6 +524,8 @@ internal suspend fun ApexAgentEngine.finalizeToolCallOutcome(
     outcome: ToolExecutionOutcome
 ) {
     if (!outcome.success) anyActionFailed = true
+    // E3：改完要验证再收尾（每任务至多催促一次）。
+    resilience.editVerifyTracker.onToolCallOutcome(outcome.registryToolId, outcome.success)
 
     // ═══ 长任务韧性：连续失败 → 延迟注入换路提示 ═══
     // 连续 N 个工具调用失败时，向历史注入一条系统级 recovery 提示，
