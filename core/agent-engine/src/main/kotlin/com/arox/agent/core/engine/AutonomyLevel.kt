@@ -74,7 +74,10 @@ enum class AutonomyLevel(val persistenceName: String) {
                 appendLine("- Decide everything yourself and record assumptions and risks in the final report.")
                 appendLine("- High-risk operations (irreversible changes, security, permissions, paid services):")
                 appendLine("  do NOT ask — stop that operation and report the blocker with options in the result.")
-                appendLine("- Never surface any question or confirmation prompt to the user while executing.")
+                // 实话实说：模型自己不提问，但宿主的权限门对真正危险的操作仍会弹它自己的
+                // 确认框（那是安全闸，不是留给模型的提问口）——被拒绝的操作不得重试或绕行。
+                appendLine("- Do not ask the user questions while executing. The host may still show its own")
+                appendLine("  confirmation for genuinely dangerous operations — never retry or work around a declined one.")
             }
         }
     }
