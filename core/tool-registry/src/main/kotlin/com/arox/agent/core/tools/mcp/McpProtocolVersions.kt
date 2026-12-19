@@ -59,7 +59,7 @@ object McpProtocolVersions {
     /** 2025-03-26：Streamable HTTP 传输取代 HTTP+SSE，工具注解（annotations）。 */
     const val REV_2025_03_26 = "2025-03-26"
 
-    /** 2024-11-05：首个正式修订版（HTTP+SSE 传输），旧的固定宣告值。 */
+    /** 2024-11-05：HTTP+SSE 传输的早期握手修订版（2025-03-26 起被 Streamable HTTP 取代），旧的固定宣告值。 */
     const val REV_2024_11_05 = "2024-11-05"
 
     /** 本仓实现的全部握手修订版，新 → 旧。 */
