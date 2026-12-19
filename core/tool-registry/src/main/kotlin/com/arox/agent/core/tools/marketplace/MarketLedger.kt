@@ -212,6 +212,33 @@ class MarketLedger(private val file: File) {
         const val KIND_MCP = "mcp"
         const val KIND_CONNECTOR = "connector"
 
+        // ── 来源（source 字段的闭合词表：MCP / 连接器入账与界面标签共用；
+        // Skill 来源沿用首批字面量 manifest / zip）──
+
+        /** 手动添加（MCP 添加对话框 / 连接器表单）。 */
+        const val SOURCE_MANUAL = "manual"
+
+        /** 社区通用 MCP 配置导入（粘贴 JSON / 本地 .json）。 */
+        const val SOURCE_IMPORT = "import"
+
+        /** App 随包精选 MCP 目录。 */
+        const val SOURCE_CATALOG = "catalog"
+
+        /** 官方 MCP 仓库（apex-mcp-hub）。 */
+        const val SOURCE_HUB = "hub"
+
+        /** mcp.so 社区目录。 */
+        const val SOURCE_MCPSO = "mcpso"
+
+        /** Operit 社区插件（GitHub 聚合）。 */
+        const val SOURCE_OPERIT = "operit"
+
+        /** MCP Registry 目录（官方 Registry / PulseMCP）。 */
+        const val SOURCE_REGISTRY = "registry"
+
+        /** GitHub 仓库探测（根 server.json / .mcp.json / src monorepo）。 */
+        const val SOURCE_GITHUB = "github"
+
         /** 指纹口径：初版（Skill 取安装原文，注册表侧无法复算）。 */
         const val HASH_SCHEME_LEGACY = 0
 

@@ -1,5 +1,7 @@
 package com.arox.agent.marketplace
 
+import com.arox.agent.core.tools.marketplace.MarketLedger
+import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.MarketNames
 import com.arox.agent.core.tools.marketplace.RegistryServer
 import com.arox.agent.core.tools.mcp.McpManager
@@ -31,22 +33,35 @@ import javax.inject.Singleton
  * enabled 恒 false（安装 ≠ 启动，与官方 Hub / mcp.so 口径一致）；
  * 远端 headers 占位符与必填环境变量在成功文案里点名，用户到
  * 「已安装管理 → 编辑」补齐后启动。
+ *
+ * 安装账本：写注册表成功后经 [MarketLedgerSync] 入账（来源按调用方传入；坐标取
+ * 仓库地址、版本取 Registry 元数据）。回滚路径（npm 预装后写配置失败）不留账本条目
+ * —— 入账只发生在注册表写入的成功分支。
  */
 @Singleton
 class RegistryMcpInstaller @Inject constructor(
     private val mcpManager: McpManager,
-    private val sandboxRunner: ProotSandboxCommandRunner
+    private val sandboxRunner: ProotSandboxCommandRunner,
+    // 安装账本入账漏斗（与 MarketInstallManager 同一单例）；不依赖 MarketInstallManager，
+    // 依赖图保持无环
+    private val ledgerSync: MarketLedgerSync
 ) {
 
     /**
      * 安装一台 Registry 服务器。返回 Result<String>：成功文案（含后续
      * 待补齐项提示）或失败原因（可直接展示）。
+     *
+     * @param source 入账来源：Registry 目录装默认 [MarketLedger.SOURCE_REGISTRY]；
+     *   GitHub 仓库探测传入 [MarketLedger.SOURCE_GITHUB]。
      */
-    suspend fun install(server: RegistryServer): Result<String> =
+    suspend fun install(
+        server: RegistryServer,
+        source: String = MarketLedger.SOURCE_REGISTRY
+    ): Result<String> =
         withContext(Dispatchers.IO) {
             when (server.installKind) {
-                RegistryServer.InstallKind.REMOTE -> installRemote(server)
-                RegistryServer.InstallKind.NPM -> installNpmSandbox(server)
+                RegistryServer.InstallKind.REMOTE -> installRemote(server, source)
+                RegistryServer.InstallKind.NPM -> installNpmSandbox(server, source)
                 RegistryServer.InstallKind.UNSUPPORTED -> Result.failure(
                     Exception(unsupportedMessage(server))
                 )
@@ -55,7 +70,7 @@ class RegistryMcpInstaller @Inject constructor(
 
     // ── 远端直装（无沙箱依赖）──
 
-    private suspend fun installRemote(server: RegistryServer): Result<String> {
+    private suspend fun installRemote(server: RegistryServer, source: String): Result<String> {
         val config = server.toMcpServerConfig()
             ?: return Result.failure(Exception(unsupportedMessage(server)))
         // 同名配置不覆盖（与官方 Hub / mcp.so 同口径）；#346：判定用
@@ -66,7 +81,12 @@ class RegistryMcpInstaller @Inject constructor(
         if (existing != null) {
             return Result.failure(Exception(MarketNames.duplicateMessage(existing.name, config.name)))
         }
-        return mcpManager.addServer(config).map {
+        return ledgerSync.installMcp(
+            config,
+            source = source,
+            origin = server.repositoryUrl.ifBlank { server.name },
+            version = server.version
+        ) { mcpManager.addServer(config) }.map {
             buildString {
                 append("已添加远端 MCP 服务器：${config.name}（${config.url}）")
                 val placeholders = config.headers.values.filter { v -> v.contains('{') }
@@ -80,7 +100,7 @@ class RegistryMcpInstaller @Inject constructor(
 
     // ── npm 沙箱预装（真实下载 + 回滚）──
 
-    private suspend fun installNpmSandbox(server: RegistryServer): Result<String> {
+    private suspend fun installNpmSandbox(server: RegistryServer, source: String): Result<String> {
         val pkg = server.npmPackage
             ?: return Result.failure(Exception(unsupportedMessage(server)))
         val config = server.toMcpServerConfig()
@@ -124,8 +144,14 @@ class RegistryMcpInstaller @Inject constructor(
             )
         }
 
-        // ② 写配置（enabled=false：安装 ≠ 启动）
-        val added = mcpManager.addServer(config)
+        // ② 写配置（enabled=false：安装 ≠ 启动）；账本入账走同一漏斗 —— 写盘成功才入账，
+        //    走到下面的回滚分支时账本里不会有条目
+        val added = ledgerSync.installMcp(
+            config,
+            source = source,
+            origin = server.repositoryUrl.ifBlank { server.name },
+            version = server.version
+        ) { mcpManager.addServer(config) }
         if (added.isFailure) {
             // ③ 回滚：不留「沙箱里装了包但配置没落」的半残状态。
             // 回滚结果要如实报告——uninstall 超时/失败时不能谎称已卸载
