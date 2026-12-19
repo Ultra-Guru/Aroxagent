@@ -67,15 +67,56 @@ class PhoneController(
         }
     }
 
-    /** 安全区域门（动作前）：返回 null = 放行。 */
-    suspend fun gateZone(): String? {
-        val foreground = if (session.hasFreshObservation()) {
-            session.lastObservation?.foregroundPackage
-        } else {
-            port.foregroundPackage()
+    /**
+     * 安全区域门（动作前）：返回 null = 放行。[actionLabel] 是给「每步确认」弹窗看的
+     * 动作描述。裁决见 [PhoneActionGate]：系统类 / 宿主自身 → 不碰 → 每步确认 →
+     * 既有防线（金融组开关 / 追加名单）→ 照常。
+     */
+    suspend fun gateZone(actionLabel: String): String? {
+        val foreground = currentForegroundPackage()
+        val verdict = PhoneActionGate.adjudicate(
+            foreground, appLabelOf(foreground), safetyConfig(), port.appRules()
+        )
+        return when (verdict) {
+            is PhoneActionVerdict.Allowed -> null
+            is PhoneActionVerdict.Refused -> verdict.reason
+            is PhoneActionVerdict.ConfirmRequired -> confirmStep(verdict, actionLabel)
         }
-        val decision = PhoneSafetyPolicy.decideAction(foreground, safetyConfig())
-        return if (decision.success) null else decision.message
+    }
+
+    /** 「每步确认」：宿主答复 → 放行，或给模型可行动的拒绝原因。 */
+    private suspend fun confirmStep(
+        required: PhoneActionVerdict.ConfirmRequired,
+        actionLabel: String
+    ): String? {
+        val request = PhoneStepConfirmRequest(
+            packageName = required.packageName,
+            appLabel = required.appLabel,
+            actionLabel = actionLabel,
+            timeoutMs = PhoneActionGate.CONFIRM_TIMEOUT_MS
+        )
+        return when (port.confirmStep(request)) {
+            PhoneConfirmResult.GRANTED -> null
+            PhoneConfirmResult.DENIED -> PhoneActionGate.denyMessage(request)
+            PhoneConfirmResult.TIMED_OUT -> PhoneActionGate.timeoutMessage(request)
+        }
+    }
+
+    /**
+     * 当前前台包名：优先端口的实时值——会话里的观察快照可能已过时（用户中途切到
+     * 受保护 / 不碰的应用时，区域判定必须跟得上）；端口取不到才回落到未过期的观察。
+     */
+    private suspend fun currentForegroundPackage(): String? =
+        port.foregroundPackage()?.takeIf { it.isNotBlank() }
+            ?: session.lastObservation?.takeIf { session.hasFreshObservation() }
+                ?.foregroundPackage?.takeIf { it.isNotBlank() }
+
+    /** 前台应用的显示名：新鲜观察带显示名就用它，否则回落到包名（确认弹窗用）。 */
+    private fun appLabelOf(packageName: String?): String {
+        val fromObservation = session.lastObservation
+            ?.takeIf { it.foregroundPackage == packageName && it.foregroundLabel.isNotBlank() }
+            ?.foregroundLabel
+        return fromObservation ?: packageName.orEmpty()
     }
 
     /** 观察 + 挑选 + 脱敏 + 记住。 */

@@ -55,4 +55,24 @@ interface PhonePort {
 
     /** 修复无障碍：经 Root / Shizuku 把本应用的AccessibilityService写回系统设置。 */
     suspend fun repairAccessibility(): PhoneActionResult
+
+    // ── 逐应用规则（不碰 / 每步确认 / 照常）═══════════════════════════════
+    // 以下是「只读 + 向用户要同意」两个口：工具层没有任何修改规则的入口，
+    // 规则只能由用户在设置里改。裁决在 PhoneActionGate，这里只是宿主能力。
+
+    /**
+     * 用户的逐应用规则（包名 → 规则；只含「不碰 / 每步确认」条目，「照常」不落盘）。
+     * 宿主实现读用户在设置里定的规则；默认空 = 全部照常。
+     */
+    suspend fun appRules(): Map<String, PhoneAppRule> = emptyMap()
+
+    /** 宿主应用自身的包名（自己的界面永远只观察）；null = 未知。 */
+    fun hostPackage(): String? = null
+
+    /**
+     * 逐动作确认（「每步确认」）：只有用户显式选择允许才返回 [PhoneConfirmResult.GRANTED]。
+     * 超时 / 关闭弹窗 / 通道异常一律不是同意（沉默≠默许）。默认实现 = 无人可问，
+     * 按拒绝收场——宿主没接确认通道时「每步确认」只会更严，不会更松。
+     */
+    suspend fun confirmStep(request: PhoneStepConfirmRequest): PhoneConfirmResult = PhoneConfirmResult.DENIED
 }
