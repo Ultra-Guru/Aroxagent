@@ -12,6 +12,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.arox.agent.core.tools.builtin.phone.BoundsParser
 import com.arox.agent.core.tools.builtin.phone.PhoneActionResult
 import com.arox.agent.core.tools.builtin.phone.PhoneAppInfo
+import com.arox.agent.core.tools.builtin.phone.PhoneAppRule
+import com.arox.agent.core.tools.builtin.phone.PhoneConfirmResult
 import com.arox.agent.core.tools.builtin.phone.PhoneElement
 import com.arox.agent.core.tools.builtin.phone.PhoneKey
 import com.arox.agent.core.tools.builtin.phone.PhoneNotification
@@ -19,14 +21,23 @@ import com.arox.agent.core.tools.builtin.phone.PhoneObservation
 import com.arox.agent.core.tools.builtin.phone.PhoneOpenResult
 import com.arox.agent.core.tools.builtin.phone.PhonePort
 import com.arox.agent.core.tools.builtin.phone.PhoneReadiness
+import com.arox.agent.core.tools.builtin.phone.PhoneStepConfirmRequest
 import com.arox.agent.core.tools.builtin.phone.PhoneToggle
+import com.arox.agent.core.engine.AgentQuestion
+import com.arox.agent.core.engine.AgentQuestionOption
+import com.arox.agent.core.engine.UserQuestionGateway
+import com.arox.agent.core.logging.AppLogger
+import com.arox.agent.core.logging.LogCategory
 import com.arox.agent.platform.privilege.PrivilegeManager
 import com.arox.agent.platform.privilege.UiNode
 import com.arox.agent.platform.privilege.UiAction
 import com.arox.agent.platform.privilege.accessibility.ApexAccessibilityService
+import com.arox.agent.R
+import com.arox.agent.ui.language.LanguageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -42,14 +53,20 @@ import kotlinx.coroutines.delay
  * - 系统开关：`svc` / `cmd` / `settings` 白名单命令（需 Shizuku / Root；
  *   app 自身 uid 通常无权写 secure/global 设置，失败如实回报）；
  * - 无障碍自修复：经 shell 把本应用的 AccessibilityService 写回
- *   `enabled_accessibility_services`（与业界同类「自动恢复无障碍」对齐）。
+ *   `enabled_accessibility_services`（与业界同类「自动恢复无障碍」对齐）；
+ * - 逐应用规则：[appRules] 只读 [PhoneAppRuleStore]（用户在设置里定的
+ *   「不碰 / 每步确认」）；[confirmStep] 复用既有的同意通道
+ *   （[UserQuestionGateway] —— 与权限门 / 风险门同一张提问卡）向用户逐步要同意。
  *
  * 所有方法不抛异常：失败折叠为 `success=false` + 可行动文案。
  */
 @Singleton
 class AndroidPhonePort @Inject constructor(
     private val privilege: PrivilegeManager,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val ruleStore: PhoneAppRuleStore,
+    private val gateway: UserQuestionGateway,
+    private val language: LanguageManager
 ) : PhonePort {
 
     override suspend fun readiness(): PhoneReadiness {
@@ -164,7 +181,7 @@ class AndroidPhonePort @Inject constructor(
     }
 
     override suspend fun listApps(limit: Int): List<PhoneAppInfo> =
-        launchableApps().take(limit.coerceIn(1, 400))
+        launchableApps().take(limit.coerceIn(1, MAX_LISTED_APPS))
 
     override suspend fun tap(x: Int, y: Int, long: Boolean): PhoneActionResult {
         if (long) {
@@ -271,6 +288,57 @@ class AndroidPhonePort @Inject constructor(
         }
     }
 
+    // ── 逐应用规则（不碰 / 每步确认 / 照常）：只读规则 + 向用户逐步要同意 ──
+
+    override suspend fun appRules(): Map<String, PhoneAppRule> = ruleStore.rules.value
+
+    override fun hostPackage(): String = context.packageName
+
+    override suspend fun confirmStep(request: PhoneStepConfirmRequest): PhoneConfirmResult {
+        val answer = try {
+            // 复用既有的同意通道（与权限门 / 风险门同一张提问卡）；到时未作答由桥折叠成 timedOut
+            gateway.ask(stepQuestion(request))
+        } catch (e: CancellationException) {
+            // 协程取消（引擎中止 / 会话停止）必须传播，不能吞成一次「拒绝」
+            throw e
+        } catch (e: Exception) {
+            AppLogger.instance.warn(
+                LogCategory.TOOL, LOG_TAG,
+                "逐动作确认通道异常，按拒绝处理：${e::class.java.simpleName}"
+            )
+            return PhoneConfirmResult.DENIED
+        }
+        return PhoneStepConsent.of(answer.selectedOptionId, answer.skipped, answer.timedOut)
+    }
+
+    /**
+     * 「每步确认」提问卡：只给「允许这一次 / 拒绝」两个固定选项（不允许自定义
+     * 输入、不允许跳过——文字里的「同意」不算同意）。文案按当前语言取词。
+     */
+    private fun stepQuestion(request: PhoneStepConfirmRequest): AgentQuestion = AgentQuestion(
+        title = language.getString(R.string.phone_confirm_title_fmt, request.appLabel),
+        description = language.getString(
+            R.string.phone_confirm_desc_fmt,
+            request.actionLabel, request.packageName, (request.timeoutMs / 1000L).toInt()
+        ),
+        options = listOf(
+            AgentQuestionOption(
+                id = PhoneStepConsent.OPTION_ALLOW,
+                label = language.getString(R.string.gate_opt_allow_once),
+                description = language.getString(R.string.phone_confirm_allow_desc)
+            ),
+            AgentQuestionOption(
+                id = PhoneStepConsent.OPTION_DENY,
+                label = language.getString(R.string.gate_opt_deny),
+                description = language.getString(R.string.gate_opt_deny_desc),
+                recommended = true
+            )
+        ),
+        allowCustom = false,
+        allowSkip = false,
+        timeoutMs = request.timeoutMs
+    )
+
     // ── 内部 ──────────────────────────────────────────────────────
 
     private fun isAccessibilityEnabled(): Boolean {
@@ -374,6 +442,12 @@ class AndroidPhonePort @Inject constructor(
     private companion object {
         /** 单次观察最多扫描的节点数（防巨树）。 */
         const val SCAN_LIMIT = 600
+
+        /** listApps 一次最多返回的应用数（设置页的逐应用规则列表要全量）。 */
+        const val MAX_LISTED_APPS = 1000
+
+        /** 日志来源标识。 */
+        const val LOG_TAG = "AndroidPhonePort"
 
         /** 节点文本截断（内存与输出都受益）。 */
         const val TEXT_CAP = 200
