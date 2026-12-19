@@ -16,7 +16,7 @@
 ├─ 用户规则命中（ALLOW / ASK / DENY，按序首匹配）→ 规则说了算
 ├─ sensitiveAction（付费 / 逐次明示同意类）→ 询问
 ├─ HIGH 风险（删除 / 卸载 / 强制停止 / 任意脚本等不可逆或高破坏面）→ 询问（可选「本次会话不再问」）
-├─ 未受信任 MCP 服务器的工具（服务器自报注解不采信）→ 询问（「本会话允许」按服务器记账）
+├─ 未受信任 MCP 服务器的工具（含经 McpCall 代理触达的调用）→ 询问（「本会话允许」按服务器记账）
 └─ 其余（只读、写文件、编辑、普通命令、受信任 MCP 的只读工具、技能…）→ 直接执行，不打扰
 ```
 
@@ -35,7 +35,7 @@
 | 危险 shell 命令 | `CommandPermissionGate.isHighRisk` | 见上表 |
 | 设备不可逆意图 | `DeviceIntentGate`（CRITICAL / 不可逆） | `package.uninstall` `file.delete(purge)` |
 | 用户规则 | `permissionRules` 的 ASK | 用户点名要问的工具 |
-| 未受信任 MCP 工具 | tag `mcp-annotations-untrusted`（`McpAnnotationTrust`） | 第三方 MCP 服务器的全部工具；规则见 `docs/mcp-sandbox.md`「服务器注解是未受信任的提示」 |
+| 未受信任 MCP 工具 | tag `mcp-annotations-untrusted`（`McpAnnotationTrust`）；`McpCall` 代理按调用参数申报目标（`McpServerProxyCall`） | 第三方 MCP 服务器的全部工具，以及经 `McpCall` 触达未受信任服务器的调用；规则见 `docs/mcp-sandbox.md`「服务器注解是未受信任的提示」 |
 
 ## 不再询问的动作
 
@@ -56,5 +56,6 @@ HIGH 类工具。
 | S-03 | 默认档回到 DEFAULT；风险门恢复 HIGH + MEDIUM 副作用确认 | 每个写操作 / 命令都要确认（本次反馈的来源） |
 | 2026-12（本篇） | 默认档仍是 DEFAULT；风险门收敛为 **HIGH + 敏感动作**；`ShellExecute` / `DeviceOps` 归入自带门控，不再双重确认 | 只有危险操作才询问；危险命令门与高危确认面原样保留 |
 | 2026-12（注解信任） | 未受信任 MCP 服务器的工具回到确认面（沿用服务器级会话放行）；受信任服务器（App 内置 / 用户显式打开开关）的只读工具照常静默 | 第三方服务器无法再用自报「只读」换免确认执行；其余收敛口径不变 |
+| 2026-12（代理继承） | `McpCall` 代理在调用期继承目标服务器的信任态：触达未受信任 / 未配置服务器时进同一确认面（放行记在目标服务器上），触达受信任服务器时不变；代理不消费工具级会话放行 | 上一行的确认面不能再经 `McpCall` 绕过 |
 
 与 S-03 的边界：不变更默认档位、不关闭危险命令门、不绕过 HIGH 与敏感动作确认。

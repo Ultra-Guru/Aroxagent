@@ -31,11 +31,15 @@ object McpAnnotationTrust {
     const val UNTRUSTED_TAG = "mcp-annotations-untrusted"
 
     /**
-     * 工具描述的提示子句：服务器自报只读但未受信任 —— 让模型 / 用户知道
-     * 这颗工具不会按只读放行（PLAN 模式会被拒、默认档要确认）。
+     * 工具描述的提示子句：服务器自报只读但未受信任。
+     *
+     * 措辞必须在**所有权限档**下都成立：默认档会确认，PLAN 直接拒绝，BYPASS /
+     * ACCEPT_EDITS 按既有策略不确认 —— 所以说「宿主可能确认或拒绝」，而不是
+     * 断言「一定需要确认」；并明确「不按只读对待」与「被拒后不要重试或绕过」。
      */
     const val UNTRUSTED_READ_ONLY_CLAUSE =
-        "(server declares read-only; untrusted — confirmation still required)"
+        "(server declares read-only; untrusted — the host does not treat it as read-only " +
+            "and may confirm or refuse before running it; never retry or work around a declined call)"
 
     /**
      * 服务器注解 → 工具注解的唯一映射点。

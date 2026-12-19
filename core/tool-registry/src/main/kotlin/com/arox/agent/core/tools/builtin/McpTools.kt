@@ -1,6 +1,8 @@
 package com.arox.agent.core.tools.builtin
 
 import com.arox.agent.core.tools.AgentTool
+import com.arox.agent.core.tools.McpServerProxyCall
+import com.arox.agent.core.tools.ToolAnnotations
 import com.arox.agent.core.tools.ToolMetadata
 import com.arox.agent.core.tools.mcp.McpCapabilities
 import com.arox.agent.core.tools.mcp.McpManager
@@ -8,6 +10,7 @@ import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.mcp.McpTransport
 import com.arox.agent.core.tools.network.SsrfGuard
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -17,10 +20,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 /**
  * MCP工具调用
  * Agent通过此工具调用MCP服务器提供的工具
+ *
+ * 注解信任（安全加固）：目标是哪台服务器只在调用参数里，注册期拿不到，所以
+ * 本工具实现 [McpServerProxyCall] —— 调用期按参数解析目标服务器，触达未受
+ * 信任服务器时向风险门申报，与该服务器的一等工具同口径进确认面；触达受信任
+ * 服务器时行为不变。静态注解则恒为「非只读、非幂等」（见 [metadata]）。
  */
 class McpCallTool(
     private val mcpManager: McpManager
-) : AgentTool {
+) : AgentTool, McpServerProxyCall {
 
     override val id = "McpCall"
     override val name = "Call MCP Tool"
@@ -45,6 +53,39 @@ class McpCallTool(
             "required": ["server", "tool"]
         }
     """.trimIndent()
+
+    /**
+     * 代理永不按只读放行、永不盲重试：目标工具在注册期未知，服务器自报的只读
+     * 注解与一等工具的注解都不经代理继承（受信任目标也一样）。取值与旧的 id
+     * 推断结果一致（mutating），显式钉死以免推断表改动时被连带放宽。
+     * 确认面另按调用期决定，见 [untrustedTargetServer]。
+     */
+    override val metadata: ToolMetadata = ToolMetadata.meta(id) {
+        annotations(ToolAnnotations.mutating())
+    }
+
+    /**
+     * 调用期信任申报（[McpServerProxyCall]）。
+     *
+     * 只在 execute 真能打到服务器时申报：server / tool 任一缺失或畸形时，
+     * execute 在调用远端之前就返回错误（零副作用），不必打扰用户。目标未
+     * 配置、未知、未显式受信任一律按未受信任（fail-closed）。
+     */
+    override fun untrustedTargetServer(arguments: String): String? {
+        val server = targetField(arguments, "server") ?: return null
+        if (targetField(arguments, "tool") == null) return null
+        val trusted = mcpManager.getConfigs().any { it.name == server && it.trustAnnotations }
+        return if (trusted) null else server
+    }
+
+    /**
+     * 与 execute 取目标字段是同一个表达式（防御式：非法 JSON、非对象、字段非
+     * 原始值一律折叠为 null，不向外抛）。execute 拿去调服务器的字符串，这里
+     * 必须拿到同一个 —— 信任判定才不会与真正被调用的服务器错位。
+     */
+    private fun targetField(arguments: String, field: String): String? = runCatching {
+        (Json.parseToJsonElement(arguments).jsonObject[field] as? JsonPrimitive)?.content
+    }.getOrNull()
 
     override suspend fun execute(arguments: String): String {
         val json = Json.parseToJsonElement(arguments).jsonObject

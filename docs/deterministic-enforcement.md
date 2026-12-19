@@ -105,7 +105,11 @@ E1–E6 与 S1（见第二节）。仍只靠文字约束的优先项：
 - **MCP 服务器注解不可信**：MCP 规范明确要求客户端不得依据不可信服务器自报的 `ToolAnnotations` 做工具
   使用决策。此前服务器声明 `readOnlyHint: true` 即可免确认执行。现改为按服务器由用户显式授予信任
   （#1022；默认不信任，仅应用内置的进程内服务器默认可信）。经 `McpCall` 代理入口的同类约束
-  另行跟进。
+  已补齐：`McpCall` 的目标服务器只在调用参数里，由工具在调用期申报（`McpServerProxyCall`），
+  `RiskAwareToolGate` 按目标服务器走同一确认面与服务器级会话放行；代理本身恒为非只读 / 非幂等，
+  且不消费工具级会话放行（覆盖测试 `RiskAwareToolGateUntrustedMcpTest` 代理 7 例、
+  `McpAnnotationTrustTest` 代理 3 例；规则见 `docs/mcp-sandbox.md`）。BYPASS / ACCEPT_EDITS 档位
+  按既有策略不进确认面，未在此次改动范围内。
 - 竞品与规范调研见 `docs/competitor-and-standards-2026-12.md`。
 
 ## 四、来源
