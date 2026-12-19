@@ -1,4 +1,4 @@
-package com.apex.agent.ui.screen.settings
+package com.arox.agent.ui.screen.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Groups
@@ -9,8 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.apex.agent.R
-import com.apex.agent.cluster.ClusterSettingsStore
+import com.arox.agent.R
+import com.arox.agent.cluster.ClusterSettingsStore
 
 /**
  * Agent 集群设置分区（SharedPreferences 即时持久化，非 AgentSettings）：
