@@ -27,21 +27,41 @@ object SkillMdParser {
     /** 结构不合规范（消息可直接展示给用户）。 */
     class Invalid(message: String) : Exception(message)
 
+    /** agentskills.io 规范：`name` 最多 64 个字符。 */
+    const val MAX_NAME_LENGTH = 64
+
+    /** agentskills.io 规范：`description` 最多 1024 个字符。 */
+    const val MAX_DESCRIPTION_LENGTH = 1024
+
+    /** 规范的 name 形态：小写字母数字，连字符只出现在中间且不连续。 */
+    private val RX_STANDARD_NAME = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = false }
 
     /**
      * 解析 SKILL.md 文本。
      *
-     * @param directoryName 标准目录名；frontmatter 缺 `name` 时用它做 id
-     * @throws Invalid frontmatter 缺失、`name` 不安全、`description` 缺失、正文为空
+     * @param directoryName 所在目录名（随包释放时传入）：frontmatter 缺 `name` 时用它做
+     *   name，有 `name` 时两者必须一致（规范要求）；null = 没有目录上下文，只做格式校验
+     * @throws Invalid frontmatter 缺失、`name` 不合规范、`description` 缺失或超长、正文为空
      */
-    fun parse(markdown: String, directoryName: String): Parsed {
+    fun parse(markdown: String, directoryName: String?): Parsed {
         val (frontmatter, body) = split(markdown)
-        val rawName = frontmatter["name"]?.trim().orEmpty().ifBlank { directoryName }
+        val declaredName = frontmatter["name"]?.trim().orEmpty()
+        val rawName = declaredName.ifBlank {
+            directoryName ?: throw Invalid("SKILL.md 缺少 name（且没有目录名可用）")
+        }
+        validateName(rawName)
+        if (declaredName.isNotBlank() && directoryName != null && declaredName != directoryName) {
+            throw Invalid("SKILL.md 的 name（$declaredName）必须与所在目录名（$directoryName）一致")
+        }
         val id = SkillNaming.canonicalId(rawName)
         if (!SkillNaming.isSafeId(id)) throw Invalid("Skill 名不合法：$rawName（只允许字母数字与连字符）")
         val description = frontmatter["description"]?.trim().orEmpty().ifEmpty {
             throw Invalid("SKILL.md 的 frontmatter 缺少 description")
+        }
+        if (description.length > MAX_DESCRIPTION_LENGTH) {
+            throw Invalid("SKILL.md 的 description 超长（${description.length} 字符，上限 $MAX_DESCRIPTION_LENGTH）")
         }
         if (body.isBlank()) throw Invalid("SKILL.md 正文为空")
         val manifest = SkillManifest(
@@ -58,11 +78,24 @@ object SkillMdParser {
         return Parsed(manifest, json.encodeToString(SkillManifest.serializer(), manifest))
     }
 
-    /** 是否符合标准格式（不抛异常形态）。 */
-    fun isValid(markdown: String): Boolean = runCatching { parse(markdown, "unnamed").manifest.id }.isSuccess
+    /** 是否符合标准格式（不抛异常形态；无目录上下文，只做格式校验）。 */
+    fun isValid(markdown: String): Boolean = runCatching { parse(markdown, null).manifest.id }.isSuccess
 
-    /** 标准目录名：小写字母数字与连字符。 */
-    fun isStandardDirectoryName(name: String): Boolean = Regex("^[a-z0-9][a-z0-9-]*$").matches(name)
+    /**
+     * 标准目录名 = 规范里的 name 规则：1–64 个字符，小写字母与数字，连字符只能
+     * 出现在中间且不连续（`android-development`）。
+     */
+    fun isStandardDirectoryName(name: String): Boolean =
+        name.length <= MAX_NAME_LENGTH && RX_STANDARD_NAME.matches(name)
+
+    private fun validateName(name: String) {
+        if (name.length > MAX_NAME_LENGTH) {
+            throw Invalid("Skill 名过长（${name.length} 字符，上限 $MAX_NAME_LENGTH）：$name")
+        }
+        if (!RX_STANDARD_NAME.matches(name)) {
+            throw Invalid("Skill 名不合法：$name（小写字母、数字与单个连字符，如 android-development）")
+        }
+    }
 
     // ── 内部 ─────────────────────────────────────────────────────────
 

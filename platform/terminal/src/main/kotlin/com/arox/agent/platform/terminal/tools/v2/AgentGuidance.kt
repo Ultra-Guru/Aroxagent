@@ -58,6 +58,22 @@ internal object AgentGuidance {
             "recover with TerminalWrite {\"kind\":\"KEY\",\"key\":\"CTRL_C\"}."
     }
 
+    /**
+     * E4（代码强制）：heredoc 起始符命中时的拒绝文案。此前只有「不阻断执行」的
+     * 事后警告 —— 命令照样写进会话，挂死照样发生。现在 TerminalRun /
+     * TerminalWrite 在写入任何字节之前判定并拒绝，模型照提示改走「先落文件
+     * 再执行」。[heredocAdvisory] 保留作挂死后的自救提示文案。
+     */
+    const val HEREDOC_REJECTED: String =
+        "heredoc rejected (nothing was sent to the session): feeding a heredoc (<<) into a " +
+            "terminal session can leave the shell hanging at the '>' (PS2) continuation prompt, " +
+            "and JOB-scope signals cannot interrupt it. Write the script to a file first " +
+            "(CodeWrite / Write), then execute the file (TerminalExec, or TerminalRun for sessions)."
+
+    /** 命令 / 写入文本含 heredoc 起始符时返回拒绝文案；否则 null。 */
+    fun heredocRejection(text: String): String? =
+        if (heredocAdvisory(text) == null) null else HEREDOC_REJECTED
+
     /** heredoc 起始符：`<<` / `<<-` 后跟词字符或引号；`<<<` 排除。 */
     private val RX_HEREDOC_START = Regex("""(?<!<)<{2}-?\s*['"]?[A-Za-z_]\w*""")
 }
