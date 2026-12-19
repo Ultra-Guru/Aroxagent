@@ -2,6 +2,7 @@ package com.arox.agent.core.tools.catalog
 
 import com.arox.agent.core.tools.ToolRegistry
 import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.mcp.McpTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -23,12 +24,13 @@ import java.util.concurrent.ConcurrentHashMap
  * Registration runs on the supplied [scope] (IO) because discovery is a
  * network call; unregistration is pure in-memory.
  *
- * ## v3 作用域打标（单一读取点）
+ * ## v3 作用域打标 + 注解信任（单一读取点）
  *
- * 服务器级 scope（McpServerConfig.scope，与市场 tier 同源）只在
- * [registerServer] 里读一次配置表：初始 sweep、[onServerConnected] 与
- * Supervisor 断线重连全部汇入该函数，注册路径无第二处读配置，
- * scope 打标天然覆盖全链路；注册表的 REPLACE 替换语义保持不变。
+ * 服务器级 scope（McpServerConfig.scope，与市场 tier 同源）与注解信任开关
+ * （McpServerConfig.trustAnnotations，安全硬化）只在 [registerServer] 里读
+ * 一次配置表：初始 sweep、[onServerConnected] 与 Supervisor 断线重连全部
+ * 汇入该函数，注册路径无第二处读配置，两项打标天然覆盖全链路；注册表的
+ * REPLACE 替换语义保持不变。信任开关的语义见 McpAnnotationTrust。
  *
  * ## 竞态治理（P1：注册/注销竞态）
  *
@@ -103,8 +105,12 @@ class McpToolRegistrar(
             // 在此单一入口读一次配置表（初始 sweep / 连接回调 / Supervisor
             // 重连都汇入本函数）。快照语义：discovery 期间用户改 scope，下次
             // 重连生效；配置已删（并发 removeServer）折叠 all，不阻断注册。
-            val serverScope = manager.getConfigs()
-                .firstOrNull { it.name == serverName }?.scope ?: "all"
+            val serverConfig = manager.getConfigs().firstOrNull { it.name == serverName }
+            val serverScope = serverConfig?.scope ?: "all"
+            // 服务器注解信任（安全硬化）：与 scope 同一配置表、同一快照语义
+            //（McpServerConfig.trustAnnotations，重连生效）。配置缺失 = 未信任
+            //（fail-closed：拿不到配置就不能假定用户信任过这台服务器）。
+            val serverTrustsAnnotations = annotationTrustOf(serverConfig)
             val ids = registered.getOrPut(serverName) { ConcurrentHashMap.newKeySet() }
             // ═══ 撞名去重（2026-11 可见性修复）═══
             // `foo_bar` 与 `foo-bar` 归一到同一 PascalCase id；跨服务器
@@ -127,7 +133,8 @@ class McpToolRegistrar(
                 fresh += finalId
                 val mcpTool = McpAgentTool(
                     manager, serverName, tool, serverScope,
-                    idOverride = finalId.takeIf { it != baseId }
+                    idOverride = finalId.takeIf { it != baseId },
+                    serverTrustsAnnotations = serverTrustsAnnotations
                 )
                 registry.register(mcpTool)
             }
@@ -205,3 +212,10 @@ class McpToolRegistrar(
         unregisterServer(serverName)
     }
 }
+
+/**
+ * 服务器配置快照 → 注解信任折叠（internal 供单测，单一规则）：null 配置
+ *（并发 removeServer 等导致注册时配置缺席）按**未信任**处理 —— fail-closed，
+ * 拿不到配置就不能假定用户信任过这台服务器；只有显式 true 才算信任。
+ */
+internal fun annotationTrustOf(config: McpServerConfig?): Boolean = config?.trustAnnotations == true

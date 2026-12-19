@@ -28,6 +28,9 @@ object BuiltinMemoryMcpServer {
         name = ID,
         transport = McpTransport.BUILTIN,
         enabled = true,
-        scope = "agent"
+        scope = "agent",
+        // 进程内 transport 的工具注解由本文件的实现自报 —— 是应用自身代码
+        // 而非第三方服务器，只读声明可信（McpAnnotationTrust）。
+        trustAnnotations = true
     )
 }

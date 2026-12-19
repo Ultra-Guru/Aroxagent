@@ -13,6 +13,7 @@ import com.arox.agent.core.tools.ToolExecutionGate
 import com.arox.agent.core.tools.ToolMetadata
 import com.arox.agent.core.tools.ToolPermissionManager
 import com.arox.agent.core.tools.ToolRisk
+import com.arox.agent.core.tools.catalog.McpAnnotationTrust
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -421,9 +422,20 @@ class RiskAwareToolGate(
      * 这与 S-03 的边界不冲突：S-03 反对的是「把默认档静默翻成全自动 +
      * shell 高危命令不再拦截」；本次默认档仍是 DEFAULT，危险命令门与
      * 高危确认面原样保留，只是不再为常规动作消耗用户的确认预算。
+     *
+     * ## 唯一例外：未受信任 MCP 服务器的工具
+     *
+     * MCP 规范明言工具注解是未受信任的提示。App 自带的进程内服务器与用户
+     * 显式打开「信任只读声明」的服务器，其只读工具照常静默；**未受信任**
+     * 服务器的全部工具带 [McpAnnotationTrust.UNTRUSTED_TAG]（注解不采信 =
+     * 未知远端能力），回到本门的确认面 —— 否则它们作为 MEDIUM 工具会被
+     * 上面的收敛规则静默放行，服务器只要把工具标成只读就能免确认执行。
+     * 确认面沿用服务器级会话放行（一颗授权 → 同服务器本会话不再逐颗问），
+     * 不制造新的确认疲劳。
      */
     private fun requiresPrompt(metadata: ToolMetadata): Boolean =
-        metadata.annotations.sensitiveAction || metadata.risk == ToolRisk.HIGH
+        metadata.annotations.sensitiveAction || metadata.risk == ToolRisk.HIGH ||
+            McpAnnotationTrust.UNTRUSTED_TAG in metadata.tags
 
     /** 会话级强制拒绝（设置界面 / 测试用）。 */
     fun denyForSession(toolId: String) = manager.denyForSession(toolId)

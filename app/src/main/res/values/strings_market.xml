@@ -197,6 +197,10 @@
     <string name="market_mcp_sandbox_desc">Runs the command inside the embedded Ubuntu environment (recommended for local commands u2014 the Android host has no npx/node)</string>
     <string name="market_mcp_sandbox_unavailable">Requires the Ubuntu environment to be installed first</string>
 
+    <!-- ═══ Dialogs · Add/Edit MCP · annotation trust (security hardening) ═══ -->
+    <string name="market_mcp_trust_annotations_label">Trust this server\'s read-only declarations</string>
+    <string name="market_mcp_trust_annotations_desc">Only changes how often you are asked for confirmation (default permission mode): off, each tool of this server is confirmed once per session; on, the tools it declares read-only run without confirmation and are retried automatically. Enable only for servers you trust.</string>
+
     <!-- ═══ Dialogs · Import MCP config ═══ -->
     <string name="market_mcp_import_dialog_title">Import MCP config</string>
     <string name="market_mcp_paste_label">Paste mcpServers JSON</string>
