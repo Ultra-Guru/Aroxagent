@@ -1,6 +1,7 @@
 package com.arox.agent.core.codetools.tools
 
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
+import com.arox.agent.core.codetools.io.FileReadLedger
 import com.arox.agent.core.tools.ToolArguments
 import com.arox.agent.core.tools.ToolErrorCode
 import com.arox.agent.core.tools.ToolMetadata
@@ -119,7 +120,10 @@ class CodeReadTool(
             )
         }
 
-        return ToolResult.ok(renderFile(file, offset, limit))
+        val rendered = renderFile(file, offset, limit)
+        // 先读后改：成功读取即登记（CodeEdit / CodeWrite 覆盖前查这条账）。
+        FileReadLedger.mark(file)
+        return ToolResult.ok(rendered)
     }
 
     // ── 渲染 ─────────────────────────────────────────────────────────
@@ -296,11 +300,12 @@ class CodeReadTool(
         else -> "${bytes}B"
     }
 
-    private companion object {
+    companion object {
         const val DEFAULT_LIMIT = 800
         const val MAX_LIMIT = 2000
         const val MAX_LINE_CHARS = 2000
-        const val MAX_FILE_BYTES = 5L * 1024 * 1024 // 5MB readText 上限
+        /** CodeRead 能返回的最大文件（也是「覆盖前必须读过」查账的适用上限）。 */
+        const val MAX_FILE_BYTES: Long = 5L * 1024 * 1024 // 5MB readText 上限
         /** #830：单次读取累计输出上限（UTF-8 字节）—— KDoc「三重上限」第三重。 */
         const val MAX_TOTAL_OUTPUT_BYTES = 50 * 1024
     }

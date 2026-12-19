@@ -2,6 +2,7 @@ package com.arox.agent.core.codetools.io
 
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
 import com.arox.agent.core.codetools.tools.CodeEditTool
+import com.arox.agent.core.codetools.tools.CodeReadTool
 import com.arox.agent.core.codetools.tools.CodeWriteTool
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,6 +27,11 @@ class FileWriteGuardTest {
     val tmp = TemporaryFolder()
 
     private fun roots(root: File): CodeWorkspaceRoots = CodeWorkspaceRoots { root }
+
+    /** 先读后改是代码强制：改动既有文件的用例先经 CodeRead 登记一次。 */
+    private suspend fun readFirst(root: File, path: String) {
+        assertTrue(CodeReadTool(roots(root)).executeSafe("""{"path": "$path"}""").isSuccess)
+    }
 
     // ── 原子写 ──────────────────────────────────────────────────────
 
@@ -108,6 +114,7 @@ class FileWriteGuardTest {
         val f = File(root, "win.txt")
         f.writeText("\uFEFFline1\r\nline2\r\n")
         val tool = CodeWriteTool(roots(root))
+        readFirst(root, "win.txt")
 
         val out = tool.executeSafe(
             """{"path": "win.txt", "content": "new1\nnew2\n", "overwrite": true}"""
@@ -139,6 +146,7 @@ class FileWriteGuardTest {
         val f = File(root, "crlf.txt")
         f.writeText("alpha\r\nbeta\r\n")
         val tool = CodeEditTool(roots(root))
+        readFirst(root, "crlf.txt")
 
         val out = tool.executeSafe(
             """{"path": "crlf.txt", "old_string": "beta", "new_string": "gamma"}"""
@@ -153,6 +161,7 @@ class FileWriteGuardTest {
         val f = File(root, "bom.txt")
         f.writeText("\uFEFFhello")
         val tool = CodeEditTool(roots(root))
+        readFirst(root, "bom.txt")
 
         val out = tool.executeSafe(
             """{"path": "bom.txt", "old_string": "hello", "new_string": "world"}"""
