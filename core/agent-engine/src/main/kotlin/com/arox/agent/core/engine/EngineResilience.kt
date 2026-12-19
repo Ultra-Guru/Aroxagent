@@ -40,6 +40,9 @@ class EngineResilienceGuard(
     /** 「同一条失败调用不再重放」闸门（见 FailingCallGate）；随 [resetForTask] 复位。 */
     internal val failingCallGate = FailingCallGate()
 
+    /** 「改完要验证再收尾」跟踪器（见 EditVerifyTracker）；随 [resetForTask] 复位。 */
+    internal val editVerifyTracker = EditVerifyTracker()
+
     // ── 任务级重试预算（每个 execute() 任务重置）──
     private var llmRetriesUsed = 0
     private var emptyRetriesUsed = 0
@@ -60,6 +63,7 @@ class EngineResilienceGuard(
     fun resetForTask() {
         // 重复失败调用闸门：新任务清空连败窗口并取用当前策略阈值。
         failingCallGate.reset(policy.maxIdenticalFailingCalls)
+        editVerifyTracker.reset()
         llmRetriesUsed = 0
         emptyRetriesUsed = 0
         toolRetriesUsed = 0
