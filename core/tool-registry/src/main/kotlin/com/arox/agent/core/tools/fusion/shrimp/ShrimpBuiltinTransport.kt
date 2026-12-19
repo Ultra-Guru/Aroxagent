@@ -1,6 +1,7 @@
 package com.arox.agent.core.tools.fusion.shrimp
 
 import com.arox.agent.core.tools.mcp.McpException
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.mcp.McpTransport
 import com.arox.agent.core.tools.mcp.McpTransportHandle
@@ -70,7 +71,12 @@ class ShrimpBuiltinMcpTransport(
             put("id", id)
             when (method) {
                 "initialize" -> put("result", buildJsonObject {
-                    put("protocolVersion", PROTOCOL_VERSION)
+                    // 协商（事实源 McpProtocolVersions）：请求的修订版受支持 → 原样
+                    // 应答，否则回最新修订版。对端只会是本仓自己的 McpClient。
+                    put(
+                        "protocolVersion",
+                        McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(params))
+                    )
                     putJsonObject("capabilities") { putJsonObject("tools") {} }
                     putJsonObject("serverInfo") {
                         put("name", "shrimp-fusion-builtin")
@@ -123,7 +129,6 @@ class ShrimpBuiltinMcpTransport(
     }
 
     private companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         const val METHOD_NOT_FOUND = -32601
         const val SERVER_VERSION = "1.0.21-fusion.1"
     }

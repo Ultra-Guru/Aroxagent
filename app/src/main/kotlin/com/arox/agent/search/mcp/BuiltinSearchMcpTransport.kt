@@ -6,6 +6,7 @@ import com.arox.agent.core.tools.builtin.WebFetchTool
 import com.arox.agent.core.tools.builtin.WebSearchTool
 import com.arox.agent.core.tools.mcp.McpException
 import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.mcp.McpTransport
 import com.arox.agent.core.tools.mcp.McpTransportHandle
@@ -97,7 +98,12 @@ class BuiltinSearchMcpTransport(
             put("id", id)
             when (method) {
                 "initialize" -> put("result", buildJsonObject {
-                    put("protocolVersion", PROTOCOL_VERSION)
+                    // 协商（事实源 McpProtocolVersions）：请求的修订版受支持 → 原样
+                    // 应答，否则回最新修订版。对端只会是本仓自己的 McpClient。
+                    put(
+                        "protocolVersion",
+                        McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(params))
+                    )
                     putJsonObject("capabilities") { putJsonObject("tools") {} }
                     putJsonObject("serverInfo") {
                         put("name", "search-builtin")
@@ -153,7 +159,6 @@ class BuiltinSearchMcpTransport(
     }
 
     private companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         const val METHOD_NOT_FOUND = -32601
 
         val TOOL_NAMES = listOf("WebSearch", "WebFetch", "search_hint")

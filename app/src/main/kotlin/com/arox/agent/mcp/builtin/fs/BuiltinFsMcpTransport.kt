@@ -2,6 +2,7 @@ package com.arox.agent.mcp.builtin.fs
 
 import com.arox.agent.core.codetools.CodeWorkspaceRoots
 import com.arox.agent.core.tools.mcp.McpException
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.core.tools.mcp.McpTransportHandle
 import java.io.File
 import java.time.Instant
@@ -71,7 +72,12 @@ class BuiltinFsMcpTransport(
             put("id", id)
             when (method) {
                 "initialize" -> put("result", buildJsonObject {
-                    put("protocolVersion", PROTOCOL_VERSION)
+                    // 协商（事实源 McpProtocolVersions）：请求的修订版受支持 → 原样
+                    // 应答，否则回最新修订版。对端只会是本仓自己的 McpClient。
+                    put(
+                        "protocolVersion",
+                        McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(params))
+                    )
                     putJsonObject("capabilities") { putJsonObject("tools") {} }
                     putJsonObject("serverInfo") {
                         put("name", "fs-builtin")
@@ -321,7 +327,6 @@ class BuiltinFsMcpTransport(
     // ── 工具清单（命名对齐官方 server-filesystem 常用子集） ────────
 
     private companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         const val METHOD_NOT_FOUND = -32601
 
         /** Read 默认行数上限（任务书指定：防大文件打爆上下文）。 */

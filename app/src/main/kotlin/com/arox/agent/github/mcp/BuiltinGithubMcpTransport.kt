@@ -4,6 +4,7 @@ import com.arox.agent.core.logging.AppLogger
 import com.arox.agent.core.logging.LogCategory
 import com.arox.agent.core.tools.mcp.McpException
 import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import com.arox.agent.core.tools.mcp.McpServerConfig
 import com.arox.agent.core.tools.mcp.McpTransport
 import com.arox.agent.core.tools.mcp.McpTransportHandle
@@ -62,9 +63,9 @@ object BuiltinGithubMcpServer {
  * 内置 GitHub MCP 服务器（进程内 transport）。
  *
  * 把 App 已有的 [GithubApiService]（GitHub REST 直连）包装成一个**真** MCP 服务器：
- * 实现 [McpTransportHandle]（与 McpHttpTransport 同一契约），对 JSON-RPC
- * 2024-11-05 报文做进程内派发 —— 上层 McpClient/McpManager/McpCall 元工具
- * 完全不感知对面既不是进程也不是网络。
+ * 实现 [McpTransportHandle]（与 McpHttpTransport 同一契约），对 MCP 的
+ * JSON-RPC 报文做进程内派发（协议修订版按 McpProtocolVersions 协商）——
+ * 上层 McpClient/McpManager/McpCall 元工具完全不感知对面既不是进程也不是网络。
  *
  * 消息形态：
  * - `initialize` → capabilities.tools + serverInfo（github-builtin / 1.0.0）；
@@ -111,7 +112,12 @@ class BuiltinGithubMcpTransport(
             put("id", id)
             when (method) {
                 "initialize" -> put("result", buildJsonObject {
-                    put("protocolVersion", PROTOCOL_VERSION)
+                    // 协商（事实源 McpProtocolVersions）：请求的修订版受支持 → 原样
+                    // 应答，否则回最新修订版。对端只会是本仓自己的 McpClient。
+                    put(
+                        "protocolVersion",
+                        McpProtocolVersions.negotiate(McpProtocolVersions.protocolVersionOf(params))
+                    )
                     putJsonObject("capabilities") { putJsonObject("tools") {} }
                     putJsonObject("serverInfo") {
                         put("name", "github-builtin")
@@ -320,7 +326,6 @@ class BuiltinGithubMcpTransport(
     // ── 工具清单（命名对齐官方 github-mcp-server） ──────────────────
 
     private companion object {
-        const val PROTOCOL_VERSION = "2024-11-05"
         const val METHOD_NOT_FOUND = -32601
         const val DEFAULT_REPO_LIMIT = 15
         const val DEFAULT_ISSUE_LIMIT = 20

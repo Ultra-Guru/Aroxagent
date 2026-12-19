@@ -1,5 +1,6 @@
 package com.arox.agent.mcp.builtin.thinking
 
+import com.arox.agent.core.tools.mcp.McpProtocolVersions
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -64,5 +65,35 @@ class BuiltinThinkingMcpTransportTest {
         val result = response!!["result"]!!.jsonObject
         assertEquals("缺参应以 isError 文本结果返回（而非抛异常炸掉 JSON-RPC 会话）", true, result["isError"]!!.jsonPrimitive.booleanOrNull)
         assertTrue(resultText(response).contains("需要参数 thought"))
+    }
+
+    /**
+     * initialize 协商（规范 Lifecycle「Version Negotiation」服务器侧）：客户端请求的
+     * 修订版在 McpProtocolVersions.SUPPORTED 内 → 原样应答；否则回最新握手修订版。
+     * app 模块五台内置服务器共用同一行协商代码，这里以思考服务器作代表。
+     */
+    @Test
+    fun `initialize echoes supported requested revision and falls back to latest`() = runTest {
+        val transport = BuiltinThinkingMcpTransport()
+        try {
+            for (revision in McpProtocolVersions.SUPPORTED) {
+                assertEquals(revision, initializeVersion(transport, revision))
+            }
+            // 虚构的未来修订版 / 取消了 initialize 握手的 2026-07-28 / 缺失 → 回最新
+            assertEquals(McpProtocolVersions.LATEST_SUPPORTED, initializeVersion(transport, "2099-01-01"))
+            assertEquals(McpProtocolVersions.LATEST_SUPPORTED, initializeVersion(transport, "2026-07-28"))
+            assertEquals(McpProtocolVersions.LATEST_SUPPORTED, initializeVersion(transport, null))
+        } finally {
+            transport.close()
+        }
+    }
+
+    private suspend fun initializeVersion(transport: BuiltinThinkingMcpTransport, requested: String?): String {
+        val params = if (requested == null) "{}" else """{"protocolVersion":"$requested"}"""
+        val response = transport.send(
+            1,
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":$params}"""
+        )!!
+        return response["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content
     }
 }
