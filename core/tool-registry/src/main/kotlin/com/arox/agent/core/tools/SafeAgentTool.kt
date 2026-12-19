@@ -50,10 +50,17 @@ import java.io.IOException
  * 旧实现未实现该接口 → 包装后门禁恒放行（fail-open），`InputText` 等
  * 工具的「先 UiTap 聚焦输入框」引导提示全部失效，工具真跑失败后模型
  * 在更深的错误里打转。现在透传 delegate 的 [EnvironmentAwareTool.requiredEnv]。
+ *
+ * ## 代理调用期信任申报透传（MCP 注解信任安全加固）
+ *
+ * `McpCall` 经本类注册，风险门通过 `tool as? McpServerProxyCall` 检测代理；
+ * 本类不转发该接口的话，代理触达未受信任服务器的申报会被包装层吞掉，
+ * 代理调用绕过目标服务器的确认面（同款 fail-open）。现在透传 delegate 的
+ * [McpServerProxyCall.untrustedTargetServer]；delegate 不是代理时返回 null。
  */
 class SafeAgentTool(
     private val delegate: AgentTool
-) : StreamingAgentTool, EnvironmentAwareTool {
+) : StreamingAgentTool, EnvironmentAwareTool, McpServerProxyCall {
 
     override val id: String get() = delegate.id
     override val name: String get() = delegate.name
@@ -66,6 +73,10 @@ class SafeAgentTool(
     /** P2 修复：环境前置门透传 —— delegate 声明的硬前置不再被包装层吞掉。 */
     override val requiredEnv: List<String>
         get() = (delegate as? EnvironmentAwareTool)?.requiredEnv ?: emptyList()
+
+    /** 代理调用期信任申报透传 —— delegate 不是代理（无未受信任目标）时为 null。 */
+    override fun untrustedTargetServer(arguments: String): String? =
+        (delegate as? McpServerProxyCall)?.untrustedTargetServer(arguments)
 
     override suspend fun execute(arguments: String): String {
         return try {
