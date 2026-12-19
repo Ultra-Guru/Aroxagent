@@ -157,7 +157,9 @@ class SkillMdParserTest {
     fun `declared name must match the directory`() {
         val failure = failureOf { SkillMdParser.parse(md("android-development"), "other-dir") }
 
-        assertTrue(failure.message!!.contains("必须与所在目录名一致"))
+        assertTrue(failure.message!!, failure.message!!.contains("必须与所在目录名"))
+        assertTrue(failure.message!!, failure.message!!.contains("一致"))
+        assertTrue(failure.message!!, failure.message!!.contains("other-dir"))
         // 没有目录上下文时只做格式校验
         assertNotNull(SkillMdParser.parse(md("android-development"), null).manifest.id)
         assertTrue(SkillMdParser.isValid(md("android-development")))
