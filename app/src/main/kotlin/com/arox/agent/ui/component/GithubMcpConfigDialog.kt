@@ -221,10 +221,17 @@ fun GithubMcpConfigDialog(
                                     if (wasConnected) {
                                         mcpManager.disconnect(OfficialGithubMcp.SERVER_NAME)
                                     }
+                                    // 按预置定义重建配置时带上用户已有的注解信任决定
+                                    //（McpServerConfig.trustAnnotations）—— 否则勾一次
+                                    // 工具集就把用户在 MCP 编辑对话框里的选择静默重置。
+                                    val trustsAnnotations = mcpManager.getConfigs()
+                                        .firstOrNull { it.name == OfficialGithubMcp.SERVER_NAME }
+                                        ?.trustAnnotations ?: false
                                     mcpManager.addServer(
                                         OfficialGithubMcp.config().copy(
                                             url = GithubMcpToolsets.urlWithToolsets(next),
-                                            enabled = officialEnabled
+                                            enabled = officialEnabled,
+                                            trustAnnotations = trustsAnnotations
                                         )
                                     )
                                     if (wasConnected && officialEnabled) {

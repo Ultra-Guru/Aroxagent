@@ -524,7 +524,10 @@ class McpManager(
      *
      * - 无同名条目 → 写入 [config]；
      * - 同名条目已是 BUILTIN → 按传入定义刷新，但**保留用户 enabled 偏好**
-     *   （升级后新增字段/默认值得以下发，用户手动禁用的不会被重新打开）；
+     *   （升级后新增字段/默认值得以下发，用户手动禁用的不会被重新打开）。
+     *   注解信任开关（[McpServerConfig.trustAnnotations]）同样随定义刷新：
+     *   内置服务器是应用自身代码，其可信度由预置定义下发，而不是用户对
+     *   第三方服务器的信任决定（存量条目升级后自动拿到 true）；
      * - 同名条目是用户自建（HTTP/SSE/STDIO）→ 不动它（绝不劫持用户配置）。
      */
     suspend fun ensureBuiltinServer(config: McpServerConfig): Result<Unit> {

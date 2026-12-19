@@ -10,6 +10,54 @@ import com.arox.agent.core.tools.mcp.McpToolDef
 import kotlinx.coroutines.CancellationException
 
 /**
+ * # MCP 服务器注解信任（安全硬化）
+ *
+ * MCP 规范（Server / Tools，Tool Annotations）：工具注解是**未受信任的
+ * 提示**，客户端不应基于未受信任服务器的注解做工具使用决策 —— 任何服务器
+ * 都能给自己最危险的工具标 `readOnlyHint: true`，换取免确认执行与幂等
+ * 重试。此前 [McpAgentTool] 把 tools/list 的只读声明原样映射进工具注解，
+ * 等于让服务器自己给自己批「只读免确认」。
+ *
+ * 现在：只有 [McpServerConfig.trustAnnotations] 为 true 的服务器（用户在
+ * 市场编辑对话框显式打开，或 App 自带的进程内服务器）才采信只读声明；未受
+ * 信任的服务器全部工具按「未知远端能力」处理（[resolveAnnotations]），并
+ * 打上 [UNTRUSTED_TAG] —— 风险门据此让这类工具回到确认面（「本会话允许」
+ * 按服务器记账，见 RiskAwareToolGate 的服务器级会话放行）；否则默认档下
+ * MEDIUM 风险工具本就静默，仅去掉只读注解并不会产生任何确认。
+ */
+object McpAnnotationTrust {
+
+    /** ToolMetadata tag：未受信任 MCP 服务器的工具（服务器自报注解不采信）。 */
+    const val UNTRUSTED_TAG = "mcp-annotations-untrusted"
+
+    /**
+     * 工具描述的提示子句：服务器自报只读但未受信任 —— 让模型 / 用户知道
+     * 这颗工具不会按只读放行（PLAN 模式会被拒、默认档要确认）。
+     */
+    const val UNTRUSTED_READ_ONLY_CLAUSE =
+        "(server declares read-only; untrusted — confirmation still required)"
+
+    /**
+     * 服务器注解 → 工具注解的唯一映射点。
+     *
+     * - 受信任：readOnlyHint 按声明生效，幂等性随只读同置（无副作用即重试
+     *   安全，引擎重试门控的幂等信号）；
+     * - 未受信任：非只读、非幂等（retrySafe=false），服务器把全部工具标成
+     *   只读也一样 —— 其自报只读声明整体不采信；
+     * - destructiveHint 两态都照服务器声明：自认「破坏性」只会收紧确认面
+     *   （默认档按删除类询问），不会放宽，故无需信任前提。
+     * - 未声明（null）保持旧保守行为。
+     */
+    fun resolveAnnotations(toolDef: McpToolDef, trusted: Boolean): ToolAnnotations =
+        ToolAnnotations(
+            readOnlyHint = trusted && toolDef.readOnlyHint == true,
+            destructiveHint = toolDef.destructiveHint == true,
+            idempotentHint = trusted && toolDef.readOnlyHint == true,
+            openWorldHint = true
+        )
+}
+
+/**
  * # Tool System v4 — MCP tools as first-class functions
  *
  * Before v4 the model could only reach MCP servers through the
@@ -28,6 +76,12 @@ import kotlinx.coroutines.CancellationException
  *   non-idempotent & non-retry-safe — the v3 run policy never blind-retries
  *   a remote side effect (rikkahub-agent gates *all* MCP calls behind
  *   approval; our v3 risk gate covers the same surface via MEDIUM/HIGH);
+ * - annotations: the server's `readOnlyHint` is an **untrusted hint** (MCP
+ *   spec) — it only maps onto [ToolAnnotations] when the server config says
+ *   so ([McpServerConfig.trustAnnotations], read by [McpToolRegistrar] at
+ *   registration, same snapshot semantics as scope). Untrusted servers get
+ *   the conservative treatment plus [McpAnnotationTrust.UNTRUSTED_TAG]; see
+ *   [McpAnnotationTrust];
  * - scope: v3 服务器级工位作用域（McpServerConfig.scope，"agent" |
  *   "coding" | "all"）由 [McpToolRegistrar] 注册时从配置表读入并打进
  *   [ToolMetadata] —— 与市场 tier 同源字段，引擎计划层据此做双工位
@@ -49,8 +103,23 @@ class McpAgentTool(
      * PascalCase id 时由 [McpToolRegistrar] 加确定性数字后缀传入 ——
      * 后缀只追加在尾部，`serverIdPrefix` 前缀匹配不受影响。
      */
-    private val idOverride: String? = null
+    private val idOverride: String? = null,
+    /**
+     * 服务器注解信任快照（McpServerConfig.trustAnnotations，默认 false =
+     * 未受信任；兼容既有位置参数调用点）。由 [McpToolRegistrar] 注册时
+     * 从配置表读入，与 [serverScope] 同一快照语义（重连生效）。
+     */
+    private val serverTrustsAnnotations: Boolean = false
 ) : AgentTool {
+
+    // 注意命名：Builder 私有字段同名会在元数据 lambda 内引发名字解析歧义
+    //（serverScope 同款教训），故不叫 annotations。
+    private val resolvedAnnotations: ToolAnnotations =
+        McpAnnotationTrust.resolveAnnotations(toolDef, serverTrustsAnnotations)
+
+    /** 服务器自报只读、但本服务器未受信任 → 描述里挂一句提示。 */
+    private val untrustedReadOnlyClause: Boolean =
+        !serverTrustsAnnotations && toolDef.readOnlyHint == true
 
     override val id: String = idOverride ?: McpToolNaming.toolId(serverName, toolDef.name)
     override val name: String = "MCP $serverName/${toolDef.name}"
@@ -58,6 +127,9 @@ class McpAgentTool(
         append("MCP tool '${toolDef.name}'")
         toolDef.title?.takeIf { it.isNotBlank() }?.let { append(" ($it)") }
         append(" from server '$serverName'. ")
+        // 提示子句放在服务器描述**之前**：clampDescription 只保留开头，
+        // 挂在尾部会被长描述挤掉（模型恰恰需要看到这句）。
+        if (untrustedReadOnlyClause) append(McpAnnotationTrust.UNTRUSTED_READ_ONLY_CLAUSE).append(' ')
         append(toolDef.description.trim().ifEmpty { "No description provided by the server." })
     }.let { ToolSchemaSanitizer.clampDescription(it) }
 
@@ -72,22 +144,18 @@ class McpAgentTool(
         tag("mcp", "server:$serverName")
         // v3 作用域打标：与市场 tier 同源，供引擎计划层隔离；脏值折叠 all。
         scope(ToolMetadata.normalizeScope(serverScope))
-        // ═══ 服务器注解透传（2026-11 确认疲劳修复）═══
-        // tools/list 的 annotations 是服务器对工具性质的权威声明：
+        // ═══ 服务器注解透传（2026-11 确认疲劳修复 → 2026-12 信任门控）═══
+        // 服务器只读声明只在 McpServerConfig.trustAnnotations=true 时采信：
         // readOnlyHint=true（检索类）→ 只读注解 → 风险门不再弹确认（PLAN
         // 模式只读放行同源受益）；idempotentHint 随只读同置（无副作用即
-        // 重试安全，引擎重试门控的幂等信号）。destructiveHint=true →
-        // 保持确认面（破坏性远端操作仍逐次把关）。未声明（null）保持旧
-        // 保守行为（MEDIUM 且非只读 = 弹窗）。
-        val serverReadOnly = toolDef.readOnlyHint == true
-        annotations(
-            ToolAnnotations(
-                readOnlyHint = serverReadOnly,
-                destructiveHint = toolDef.destructiveHint ?: false,
-                idempotentHint = serverReadOnly,
-                openWorldHint = true
-            )
-        )
+        // 重试安全，引擎重试门控的幂等信号）。未受信任的服务器一律非只读、
+        // 非幂等（未声明 null 同样保持旧保守行为），并打 untrusted tag 让
+        // 风险门把它送回确认面（服务器级会话放行，一颗授权全服务器本会话
+        // 静默）。destructiveHint 照服务器声明（只会收紧，不会放宽）。
+        if (!serverTrustsAnnotations) {
+            tag(McpAnnotationTrust.UNTRUSTED_TAG)
+        }
+        annotations(resolvedAnnotations)
     }
 
     override suspend fun execute(arguments: String): String {
