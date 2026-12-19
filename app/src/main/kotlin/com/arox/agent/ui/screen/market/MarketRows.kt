@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.arox.agent.R
 import com.arox.agent.core.tools.connector.ConnectorDef
 import com.arox.agent.core.tools.marketplace.ClawHubSource
+import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 import com.arox.agent.core.tools.marketplace.ModelScopeSource
 import com.arox.agent.core.tools.mcp.McpTransport
 import com.arox.agent.marketplace.MarketInstallManager
@@ -60,7 +61,12 @@ data class MarketSkillRow(
      * 卡片显示「需配置」徽标；配置齐前不进斜杠菜单（用户需求：
      * 「没有配置好的和没有启动的不要在输入框 / 按钮里显示」）。
      */
-    val needsConfig: Boolean = false
+    val needsConfig: Boolean = false,
+    /**
+     * 安装账本投影（来源 / 安装时刻 / 漂移）：经市场安装入账的技能才有；
+     * 账本无条目（内置、Agent 工具装、旧装）为 null —— 卡片不显示来源行与漂移徽标。
+     */
+    val ledger: MarketLedgerSync.InstallInfo? = null
 ) {
     /** 成功率 0..1。 */
     val successRate: Float get() =
@@ -83,7 +89,9 @@ data class MarketMcpRow(
     /** 内置服务器（BUILTIN 进程内 transport，如内置 GitHub）：不可删除。 */
     val builtin: Boolean = false,
     /** #197 工位作用域（"agent"/"coding"/"all"）。 */
-    val scope: String = "all"
+    val scope: String = "all",
+    /** 安装账本投影（来源 / 安装时刻 / 漂移）；账本无条目为 null。 */
+    val ledger: MarketLedgerSync.InstallInfo? = null
 )
 
 data class MarketPluginRow(
@@ -141,6 +149,11 @@ data class MarketUiState(
     val mcps: List<MarketMcpRow> = emptyList(),
     // 连接器
     val connectors: List<ConnectorDef> = emptyList(),
+    /**
+     * 连接器的安装账本投影（`id → 来源 / 安装时刻 / 漂移`）。连接器行直接复用
+     * ConnectorDef，账本信息按 id 旁挂；无条目的连接器不在表里。
+     */
+    val connectorLedger: Map<String, MarketLedgerSync.InstallInfo> = emptyMap(),
     // 插件（BROWSE 视图：APK 发现态）
     val plugins: List<MarketPluginRow> = emptyList(),
     // 插件（INSTALLED 视图：统一目录 —— 功能性 + APK 双形态合并）

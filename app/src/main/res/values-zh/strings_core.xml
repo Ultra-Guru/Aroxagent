@@ -931,6 +931,10 @@
     <string name="gate_opt_allow_once_desc">下次调用将再次询问</string>
     <string name="gate_opt_deny">拒绝</string>
     <string name="gate_opt_deny_desc">不执行，让 Agent 改用其他方案</string>
+    <!-- 手机操控 ·「每步确认」提问卡（AndroidPhonePort.confirmStep，经 LanguageManager 取词） -->
+    <string name="phone_confirm_title_fmt">手机操控需要你确认：%1$s</string>
+    <string name="phone_confirm_desc_fmt">该应用被设为「每步确认」。即将执行：%1$s（应用 %2$s）。%3$d 秒内未作答则这一步不会执行。</string>
+    <string name="phone_confirm_allow_desc">只执行这一步，下一步还会再问</string>
     <string name="tool_cat_shell">Shell 执行</string>
     <string name="tool_cat_file">文件操作</string>
     <string name="tool_cat_terminal">终端运行时</string>

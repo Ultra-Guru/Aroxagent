@@ -814,6 +814,9 @@ internal fun CodingSettingsSection(agent: AgentSettings, onUpdate: (AgentSetting
                 agent.phoneControlAllowSensitiveApps,
                 description = stringResource(R.string.settings_v3_coding_phone_control_sensitive_desc)
             ) { on -> onUpdate { copy(phoneControlAllowSensitiveApps = on) } }
+            // 逐应用规则（不碰 / 每步确认 / 照常）：入口 → 全屏列表（增 / 改 / 删）。
+            // 实现在 PhoneAppRulesSection.kt；规则只在这里写，工具层只读。
+            PhoneAppRulesEntry()
         }
         // ═══ 工具循环 v2（引擎真接线，自原 Agent 执行分区迁入）：单轮并行执行上限 ═══
         HorizontalDivider()

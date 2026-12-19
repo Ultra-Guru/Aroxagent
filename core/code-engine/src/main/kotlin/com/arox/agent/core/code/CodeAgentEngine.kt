@@ -354,7 +354,15 @@ class CodeAgentEngine(
 
         val context = segments.joinToString("\n\n")
         delegate.patchConfig { cfg ->
-            cfg.copy(additionalSystemContext = context)
+            // 外部所有者（如 Fusion 目录）的标记段住在同一个 additionalSystemContext 里：
+            // 整段重写前先把它们原样带回来，否则每次发送都会抹掉别人的段落。
+            val preserved = PromptMarkerSections.extract(cfg.additionalSystemContext)
+            val enriched = if (preserved.isEmpty()) {
+                context
+            } else {
+                context + "\n\n" + preserved.joinToString("\n\n")
+            }
+            cfg.copy(additionalSystemContext = enriched)
         }
     }
 

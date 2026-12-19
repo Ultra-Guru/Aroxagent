@@ -217,4 +217,25 @@
     <string name="settings_v3_coding_phone_control_desc">让 Agent 读取屏幕并操作这台手机上的应用（打开应用、点击、滑动、输入、系统开关、批量脚本）。需要开启本应用的无障碍服务。支付 / 金融与系统设置类应用只观察不操作；密码一律由你亲自输入。</string>
     <string name="settings_v3_coding_phone_control_sensitive">允许在支付 / 金融类应用中操作</string>
     <string name="settings_v3_coding_phone_control_sensitive_desc">默认关闭：这类应用只观察。开启意味着接受 Agent 在其中操作时不逐步确认。系统设置、权限页与安装器始终受保护。</string>
+    <!-- 手机操控 · 逐应用规则（不碰 / 每步确认 / 照常）：设置入口 + 规则编辑 -->
+    <string name="settings_v3_coding_phone_rules">逐应用规则</string>
+    <string name="settings_v3_coding_phone_rules_desc">按应用决定 Agent 能走多远：不碰 / 每步确认 / 照常。规则在每次动作前被检查，只有你能修改。</string>
+    <string name="phone_rules_count_fmt">%1$d 个应用已设规则</string>
+    <string name="phone_rules_none">还没有规则，所有应用按默认策略。</string>
+    <string name="phone_rules_intro">系统设置、权限页、安装器与本应用自身始终只观察。支付 / 金融类应用默认只观察；选「每步确认」即表示你同意 Agent 在逐步确认下操作它。</string>
+    <string name="phone_rules_search_hint">按名称或包名搜索已安装应用</string>
+    <string name="phone_rules_current_section_fmt">已设规则（%1$d）</string>
+    <string name="phone_rules_add_section">为应用添加规则</string>
+    <string name="phone_rules_empty_search">没有匹配的应用</string>
+    <string name="phone_rules_pick_title_fmt">「%1$s」的规则</string>
+    <string name="phone_rules_rule_block">不碰</string>
+    <string name="phone_rules_rule_confirm">每步确认</string>
+    <string name="phone_rules_rule_normal">照常</string>
+    <string name="phone_rules_rule_block_desc">Agent 不在这个应用里做任何操作；读屏照常。</string>
+    <string name="phone_rules_rule_confirm_desc">每一步都等你点「允许」才执行；限时内未作答即不执行。</string>
+    <string name="phone_rules_rule_normal_desc">默认：受保护应用与金融类只观察，其余照常</string>
+    <string name="phone_rules_financial_notice">这是支付 / 金融类应用（默认只观察）。选「每步确认」表示你同意 Agent 在逐步确认下操作它，即使上方的金融类开关未开。</string>
+    <string name="phone_rules_always_protected">始终只观察</string>
+    <string name="phone_rules_always_protected_note">这类应用始终只观察，任何规则都放宽不了，设了也不生效。</string>
+    <string name="phone_rules_remove_fmt">删除「%1$s」的规则</string>
 </resources>

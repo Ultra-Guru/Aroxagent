@@ -443,4 +443,11 @@
     <string name="market_extension_wizard_grammar">One syntax for every ecosystem — resolves, previews what will be installed (registry / runtime / permissions / scripts), then installs through the same gate the agent uses.</string>
     <string name="market_extension_wizard_confirm">I have shown the preview to the user and they agreed to install</string>
     <string name="market_extension_wizard_preview">Preview</string>
+    <!-- ═══ 安装账本（market.lock）：已装卡片的来源 / 安装时刻 / 漂移徽标 ═══ -->
+    <string name="market_ledger_source_time">From %1$s · %2$s</string>
+    <string name="market_ledger_drift_badge">Content changed</string>
+    <string name="market_ledger_source_builtin">built-in template</string>
+    <string name="market_ledger_source_manifest">manifest</string>
+    <string name="market_ledger_source_zip">ZIP import</string>
+    <string name="market_ledger_source_manual">manual</string>
 </resources>

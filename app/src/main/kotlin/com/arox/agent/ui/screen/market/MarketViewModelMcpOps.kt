@@ -226,7 +226,8 @@ fun MarketViewModel.disconnectMcp(name: String) {
 
 fun MarketViewModel.removeMcp(name: String) {
     viewModelScope.launch {
-        mcpManager.removeServer(name)
+        // 账本同步漏斗：注册表移除成功才删 market.lock 条目（移除失败时条目保留）
+        ledgerSync.removeMcpServer(name)
         startupTracker.clear(name)
         message(languageManager.getString(R.string.market_mcp_removed).format(name))
         refresh()
