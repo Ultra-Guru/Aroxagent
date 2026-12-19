@@ -1,8 +1,10 @@
 package com.arox.agent.ui.screen.market
 
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.MarketNames
 import com.arox.agent.core.tools.marketplace.McpSoSource
 import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.marketplace.MarketInstallManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,8 +26,9 @@ import javax.inject.Singleton
  * - **目录浏览**：`mcp.so/servers` 分页拉取（60 条/页，默认热门排序），
  *   「加载更多」翻页；返回不足一页即视为末页；
  * - **一键安装**：拉详情页 mcpServers 配置 → [McpSoSource.fetchServerConfig]
- *   统一解析（STDIO 条目自动路由 PRoot 沙箱）→ [McpManager.addServer]
- *   写入注册表（enabled=false —— 安装 ≠ 启动，与官方 Hub 口径一致）。
+ *   统一解析（STDIO 条目自动路由 PRoot 沙箱）→ [MarketInstallManager.addMcpServer]
+ *   写入注册表并入账（enabled=false —— 安装 ≠ 启动，与官方 Hub 口径一致；
+ *   账本来源 mcpso，坐标取详情页地址）。
  *
  * 错误契约：目录/安装失败均折叠进 [McpSoUiState.error] 文案（Result.failure
  * 消息），绝不上抛；安装成功经 [refreshMarket] 通知宿主 VM 刷新快照
@@ -35,7 +38,9 @@ import javax.inject.Singleton
 @Singleton
 class MarketMcpSoController @Inject constructor(
     private val mcpSoSource: McpSoSource,
-    private val mcpManager: McpManager
+    private val mcpManager: McpManager,
+    // 安装漏斗：写注册表成功才记 market.lock（与 MarketHubController 同款接线）
+    private val installManager: MarketInstallManager
 ) {
     /** mcp.so 目录的 UI 状态。 */
     data class McpSoUiState(
@@ -142,7 +147,11 @@ class MarketMcpSoController @Inject constructor(
                 } else {
                     mcpSoSource.fetchServerConfig(entry).fold(
                         onSuccess = { config ->
-                            mcpManager.addServer(config).fold(
+                            installManager.addMcpServer(
+                                config,
+                                source = MarketLedger.SOURCE_MCPSO,
+                                origin = entry.detailUrl
+                            ).fold(
                                 onSuccess = { _refreshMarket.tryEmit(Unit) },
                                 onFailure = { e -> _uiState.update { it.copy(error = e.message) } }
                             )

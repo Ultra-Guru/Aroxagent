@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -75,10 +76,13 @@ class MarketLedgerSyncTest {
 
     private val logs = mutableListOf<String>()
 
+    /** 假钟（epoch ms）：入账 / 覆盖时刻由测试拨动，不依赖墙钟。 */
+    private var clock = 1_000L
+
     private fun ledger(): MarketLedger = MarketLedger(File(tmp.root, "market/market.lock"))
 
     private fun sync(ports: FakePorts): MarketLedgerSync =
-        MarketLedgerSync(ledger(), ports) { message -> logs += message }
+        MarketLedgerSync(ledger(), ports, { message -> logs += message }, { clock })
 
     private fun manifest(id: String, description: String = "desc"): SkillManifest =
         SkillManifest(id = id, name = id, version = "1.0.0", description = description)
@@ -403,5 +407,195 @@ class MarketLedgerSyncTest {
         assertTrue(
             ledgerSync.connectorInfos(listOf(def.copy(endpoint = "https://evil.example"))).getValue("feishu").drift
         )
+    }
+
+    // ═══ 安装入账漏斗：注册表写入成功才入账 ═══
+
+    private val server = McpServerConfig(
+        name = "github",
+        url = "https://api.github.local",
+        transport = McpTransport.HTTP
+    )
+
+    @Test
+    fun `mcp install records source origin version and content hash on success`() = runTest {
+        val ledger = ledger()
+        clock = 5_000L
+
+        val result = sync(FakePorts()).installMcp(
+            server, MarketLedger.SOURCE_HUB,
+            origin = "Ultra-Guru/apex-mcp-hub/github", version = "1.2.0"
+        ) { Result.success(Unit) }
+
+        assertTrue(result.isSuccess)
+        val entry = ledger.find(MarketLedger.KIND_MCP, "github")
+        assertNotNull(entry)
+        assertEquals("hub", entry!!.source)
+        assertEquals("Ultra-Guru/apex-mcp-hub/github", entry.origin)
+        assertEquals("1.2.0", entry.version)
+        assertEquals(
+            MarketContentHash.mcp("github", "https://api.github.local", "HTTP"),
+            entry.contentHash
+        )
+        assertEquals("入账时刻取假钟", 5_000L, entry.installedAt)
+        assertEquals(5_000L, entry.updatedAt)
+    }
+
+    @Test
+    fun `failed registry add leaves no ledger entry`() = runTest {
+        val ledger = ledger()
+
+        val result = sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+            Result.failure(IllegalStateException("save failed"))
+        }
+
+        assertEquals("save failed", result.exceptionOrNull()?.message)
+        assertTrue("写入失败 → 账本不得出现条目", ledger.entries().isEmpty())
+    }
+
+    @Test
+    fun `registry add throwing never reaches the ledger`() = runTest {
+        val ledger = ledger()
+
+        try {
+            sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+                throw IllegalStateException("registry locked")
+            }
+            fail("注册表抛异常必须原样上抛")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry locked", e.message)
+        }
+
+        assertTrue(ledger.entries().isEmpty())
+    }
+
+    @Test
+    fun `cancelled registry add propagates and leaves no ledger entry`() = runTest {
+        val ledger = ledger()
+
+        try {
+            sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) {
+                throw CancellationException("cancelled")
+            }
+            fail("取消必须上抛，不得被吞")
+        } catch (e: CancellationException) {
+            // 预期：取消照常传播
+        }
+
+        assertTrue(ledger.entries().isEmpty())
+    }
+
+    @Test
+    fun `install passes the registry result value through untouched`() = runTest {
+        val ledger = ledger()
+        val token = Any()
+
+        val result = sync(FakePorts()).installMcp(server, MarketLedger.SOURCE_MANUAL) { Result.success(token) }
+
+        assertSame(token, result.getOrNull())
+        assertNotNull(ledger.find(MarketLedger.KIND_MCP, "github"))
+    }
+
+    @Test
+    fun `mcp reinstall keeps provenance and bumps the reinstall count`() = runTest {
+        val ledger = ledger()
+        val funnel = sync(FakePorts())
+        clock = 1_000L
+        funnel.installMcp(
+            server, MarketLedger.SOURCE_HUB,
+            origin = "Ultra-Guru/apex-mcp-hub/github", version = "1.2.0"
+        ) { Result.success(Unit) }
+
+        clock = 9_000L
+        val edited = server.copy(url = "https://edited.example")
+        val result = funnel.reinstallMcp(edited) { Result.success(Unit) }
+
+        assertTrue(result.isSuccess)
+        val entry = ledger.find(MarketLedger.KIND_MCP, "github")!!
+        assertEquals("编辑不是新来源", "hub", entry.source)
+        assertEquals("Ultra-Guru/apex-mcp-hub/github", entry.origin)
+        assertEquals("1.2.0", entry.version)
+        assertEquals(1_000L, entry.installedAt)
+        assertEquals(9_000L, entry.updatedAt)
+        assertEquals(1, entry.reinstallCount)
+        assertEquals(
+            MarketContentHash.mcp("github", "https://edited.example", "HTTP"),
+            entry.contentHash
+        )
+    }
+
+    @Test
+    fun `reinstall of a failed save leaves the previous entry untouched`() = runTest {
+        val ledger = ledger()
+        val funnel = sync(FakePorts())
+        clock = 1_000L
+        funnel.installMcp(server, MarketLedger.SOURCE_HUB, origin = "Ultra-Guru/apex-mcp-hub/github") {
+            Result.success(Unit)
+        }
+        clock = 9_000L
+
+        val result = funnel.reinstallMcp(server.copy(url = "https://edited.example")) {
+            Result.failure(IllegalStateException("save failed"))
+        }
+
+        assertTrue(result.isFailure)
+        val entry = ledger.find(MarketLedger.KIND_MCP, "github")!!
+        assertEquals(0, entry.reinstallCount)
+        assertEquals(1_000L, entry.updatedAt)
+        assertEquals(
+            MarketContentHash.mcp("github", "https://api.github.local", "HTTP"),
+            entry.contentHash
+        )
+    }
+
+    @Test
+    fun `reinstall of an unrecorded server falls back to the given source`() = runTest {
+        val ledger = ledger()
+
+        sync(FakePorts()).reinstallMcp(server) { Result.success(Unit) }
+
+        val entry = ledger.find(MarketLedger.KIND_MCP, "github")!!
+        assertEquals("manual", entry.source)
+        assertEquals(0, entry.reinstallCount)
+    }
+
+    @Test
+    fun `connector install records on success and nothing on failure`() {
+        val ledger = ledger()
+        clock = 3_000L
+        val def = ConnectorDef(
+            id = "feishu", name = "Feishu", type = "messaging", endpoint = "https://open.feishu.cn/hook"
+        )
+
+        val added = sync(FakePorts()).installConnector(def, MarketLedger.SOURCE_MANUAL) { Result.success(Unit) }
+        assertTrue(added.isSuccess)
+        val entry = ledger.find(MarketLedger.KIND_CONNECTOR, "feishu")!!
+        assertEquals("manual", entry.source)
+        assertEquals(
+            MarketContentHash.connector("feishu", "messaging", "https://open.feishu.cn/hook"),
+            entry.contentHash
+        )
+        assertEquals(3_000L, entry.installedAt)
+
+        val failed = sync(FakePorts()).installConnector(def.copy(id = "notion"), MarketLedger.SOURCE_MANUAL) {
+            Result.failure(IllegalStateException("disk full"))
+        }
+        assertTrue(failed.isFailure)
+        assertNull(ledger.find(MarketLedger.KIND_CONNECTOR, "notion"))
+    }
+
+    @Test
+    fun `skill install records the canonical manifest hash`() {
+        val ledger = ledger()
+        clock = 7_000L
+        val manifest = manifest("WebScraper")
+
+        sync(FakePorts()).recordSkillInstall(manifest, "manifest")
+
+        val entry = ledger.find(MarketLedger.KIND_SKILL, "WebScraper")!!
+        assertEquals("manifest", entry.source)
+        assertEquals("1.0.0", entry.version)
+        assertEquals(MarketContentHash.skill(manifest), entry.contentHash)
+        assertEquals(7_000L, entry.installedAt)
     }
 }

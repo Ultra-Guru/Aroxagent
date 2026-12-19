@@ -1,8 +1,10 @@
 package com.arox.agent.ui.screen.market
 
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.MarketNames
 import com.arox.agent.core.tools.marketplace.OperitPluginSource
 import com.arox.agent.core.tools.mcp.McpManager
+import com.arox.agent.marketplace.MarketInstallManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +27,9 @@ import javax.inject.Singleton
  * - **目录浏览**：单次加载全量（上限 40 条），下拉刷新语义 force 重拉；
  * - **一键安装**：仅 MCP 插件形态可装 —— 安装时拉仓库 `mcp.json` /
  *   `package.json` 的 mcpServers 键 → [OperitPluginSource.fetchMcpConfig]
- *   统一解析（STDIO 自动路由 PRoot 沙箱）→ [McpManager.addServer]
- *   （enabled=false —— 安装 ≠ 启动）；ToolPkg / 脚本形态明确报错 +
+ *   统一解析（STDIO 自动路由 PRoot 沙箱）→ [MarketInstallManager.addMcpServer]
+ *   （enabled=false —— 安装 ≠ 启动；写注册表成功才记 market.lock，来源 operit）；
+ *   ToolPkg / 脚本形态明确报错 +
  *   「浏览器打开仓库」指引，绝不静默装空配置。
  *
  * 错误契约：目录/安装失败均折叠进 [OperitUiState.error]，绝不上抛；
@@ -36,7 +39,9 @@ import javax.inject.Singleton
 @Singleton
 class MarketOperitController @Inject constructor(
     private val operitSource: OperitPluginSource,
-    private val mcpManager: McpManager
+    private val mcpManager: McpManager,
+    // 安装漏斗：写注册表成功才记 market.lock（与 MarketHubController 同款接线）
+    private val installManager: MarketInstallManager
 ) {
     /** Operit 社区插件目录的 UI 状态。 */
     data class OperitUiState(
@@ -115,7 +120,11 @@ class MarketOperitController @Inject constructor(
                 } else {
                     operitSource.fetchMcpConfig(plugin).fold(
                         onSuccess = { config ->
-                            mcpManager.addServer(config).fold(
+                            installManager.addMcpServer(
+                                config,
+                                source = MarketLedger.SOURCE_OPERIT,
+                                origin = plugin.htmlUrl
+                            ).fold(
                                 onSuccess = { installed = true },
                                 onFailure = { e ->
                                     _uiState.update {

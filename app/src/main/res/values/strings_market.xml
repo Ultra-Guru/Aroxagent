@@ -450,4 +450,11 @@
     <string name="market_ledger_source_manifest">manifest</string>
     <string name="market_ledger_source_zip">ZIP import</string>
     <string name="market_ledger_source_manual">manual</string>
+    <string name="market_ledger_source_import">Config import</string>
+    <string name="market_ledger_source_catalog">Curated catalog</string>
+    <string name="market_ledger_source_hub">Official hub</string>
+    <string name="market_ledger_source_mcpso">mcp.so</string>
+    <string name="market_ledger_source_operit">Operit community</string>
+    <string name="market_ledger_source_registry">MCP Registry</string>
+    <string name="market_ledger_source_github">GitHub</string>
 </resources>

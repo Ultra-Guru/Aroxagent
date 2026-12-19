@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.arox.agent.BuildConfig
 import com.arox.agent.R
 import com.arox.agent.core.tools.marketplace.MarketNames
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.mcp.McpConfigValidator
 import com.arox.agent.core.tools.mcp.McpServerCatalog
 import com.arox.agent.core.tools.mcp.McpStartupEvent
@@ -276,7 +277,7 @@ fun MarketViewModel.installCatalogEntry(entry: McpServerCatalog.McpCatalogEntry,
                 return@launch
             }
         }
-        addMcpServer(config)
+        addMcpServer(config, source = MarketLedger.SOURCE_CATALOG)
     }
 }
 /** #205 回放某台服务器的启动时间线（tracker 留底，弹窗只读渲染）。 */

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.arox.agent.R
+import com.arox.agent.core.tools.marketplace.MarketLedger
 import com.arox.agent.core.tools.marketplace.MarketLedgerSync
 
 /**
@@ -38,7 +39,14 @@ internal fun ledgerSourceLabel(source: String): String = when (source) {
     "builtin" -> stringResource(R.string.market_ledger_source_builtin)
     "manifest" -> stringResource(R.string.market_ledger_source_manifest)
     "zip" -> stringResource(R.string.market_ledger_source_zip)
-    "manual" -> stringResource(R.string.market_ledger_source_manual)
+    MarketLedger.SOURCE_MANUAL -> stringResource(R.string.market_ledger_source_manual)
+    MarketLedger.SOURCE_IMPORT -> stringResource(R.string.market_ledger_source_import)
+    MarketLedger.SOURCE_CATALOG -> stringResource(R.string.market_ledger_source_catalog)
+    MarketLedger.SOURCE_HUB -> stringResource(R.string.market_ledger_source_hub)
+    MarketLedger.SOURCE_MCPSO -> stringResource(R.string.market_ledger_source_mcpso)
+    MarketLedger.SOURCE_OPERIT -> stringResource(R.string.market_ledger_source_operit)
+    MarketLedger.SOURCE_REGISTRY -> stringResource(R.string.market_ledger_source_registry)
+    MarketLedger.SOURCE_GITHUB -> stringResource(R.string.market_ledger_source_github)
     else -> source
 }
 
