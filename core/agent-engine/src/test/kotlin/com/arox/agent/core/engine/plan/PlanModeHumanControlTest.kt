@@ -89,7 +89,10 @@ class PlanModeHumanControlTest {
             config = AgentConfig(mode = AgentMode.PLAN, thinkingLevel = ThinkingLevel.NONE),
             memory = memory
         )
-        val events = mutableListOf<AgentEvent>()
+        // 线程安全的事件表：收集协程在别的线程追加，测试线程在 awaitCondition 里
+        // 同时遍历 —— 普通 MutableList 会在高负载 CI 上抛 ConcurrentModificationException
+        // （main 合并后 CI 的实录）。不改变测试语义，只消除竞态。
+        val events = java.util.concurrent.CopyOnWriteArrayList<AgentEvent>()
         val job = launch(Dispatchers.Unconfined) {
             engine.execute(UserInput.text("计划任务")).collect { event ->
                 events.add(event)
@@ -142,7 +145,10 @@ class PlanModeHumanControlTest {
             config = AgentConfig(mode = AgentMode.PLAN, thinkingLevel = ThinkingLevel.NONE),
             memory = memory
         )
-        val events = mutableListOf<AgentEvent>()
+        // 线程安全的事件表：收集协程在别的线程追加，测试线程在 awaitCondition 里
+        // 同时遍历 —— 普通 MutableList 会在高负载 CI 上抛 ConcurrentModificationException
+        // （main 合并后 CI 的实录）。不改变测试语义，只消除竞态。
+        val events = java.util.concurrent.CopyOnWriteArrayList<AgentEvent>()
         val job = launch(Dispatchers.Unconfined) {
             engine.execute(UserInput.text("计划任务")).collect { event ->
                 events.add(event)
@@ -178,7 +184,10 @@ class PlanModeHumanControlTest {
             toolExecutor = FakeToolExecutor(),
             config = AgentConfig(mode = AgentMode.PLAN, thinkingLevel = ThinkingLevel.NONE)
         )
-        val events = mutableListOf<AgentEvent>()
+        // 线程安全的事件表：收集协程在别的线程追加，测试线程在 awaitCondition 里
+        // 同时遍历 —— 普通 MutableList 会在高负载 CI 上抛 ConcurrentModificationException
+        // （main 合并后 CI 的实录）。不改变测试语义，只消除竞态。
+        val events = java.util.concurrent.CopyOnWriteArrayList<AgentEvent>()
         val job = launch(Dispatchers.Unconfined) {
             engine.execute(UserInput.text("计划任务")).collect { event ->
                 events.add(event)
@@ -229,7 +238,10 @@ class PlanModeHumanControlTest {
             config = AgentConfig(mode = AgentMode.PLAN, thinkingLevel = ThinkingLevel.NONE),
             memory = memory
         )
-        val events = mutableListOf<AgentEvent>()
+        // 线程安全的事件表：收集协程在别的线程追加，测试线程在 awaitCondition 里
+        // 同时遍历 —— 普通 MutableList 会在高负载 CI 上抛 ConcurrentModificationException
+        // （main 合并后 CI 的实录）。不改变测试语义，只消除竞态。
+        val events = java.util.concurrent.CopyOnWriteArrayList<AgentEvent>()
         val job = launch(Dispatchers.Unconfined) {
             engine.execute(UserInput.text("计划任务")).collect { event ->
                 events.add(event)
