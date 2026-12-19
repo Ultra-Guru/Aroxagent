@@ -208,7 +208,8 @@ class PhoneAppRulesTest {
         val tapOut = rig.tap.execute("""{"x":10,"y":20}""")
         assertTrue(tapOut, tapOut.contains("tap (10,20) ok"))
         val typeOut = rig.type.execute("""{"text":"你好"}""")
-        assertTrue(typeOut, typeOut.contains("type 2 chars ok"))
+        // 没有聚焦输入框时返回体带提示（note），动作照常执行
+        assertTrue(typeOut, typeOut.contains("type 2 chars (no focused input detected) ok"))
         assertEquals("两个动作各问一次", 2, port.confirmRequests.size)
         assertEquals(listOf("10,20"), port.taps)
         assertEquals(listOf("你好"), port.typed)
