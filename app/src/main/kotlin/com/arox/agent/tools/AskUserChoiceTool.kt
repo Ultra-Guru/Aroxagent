@@ -124,34 +124,9 @@ class AskUserChoiceTool(
 
             val answer: AgentAnswer = gateway.ask(question)
 
-            when {
-                answer.skipped -> {
-                    "The user skipped the question. Choose the safest reasonable default or stop."
-                }
-
-                run {
-                    val customText = answer.customText
-                    customText != null && customText.isNotBlank()
-                } -> {
-                    "User custom answer: ${answer.customText?.trim()}"
-                }
-
-                else -> {
-                    // 多选走 selectedOptionIds；单选兼容旧字段 selectedOptionId。
-                    val selectedIds = answer.selectedOptionIds.ifEmpty {
-                        listOfNotNull(answer.selectedOptionId)
-                    }
-                    val selectedLabels = selectedIds.mapNotNull { id ->
-                        question.options.firstOrNull { it.id == id }?.label
-                    }
-
-                    if (selectedLabels.isNotEmpty()) {
-                        "User selected: ${selectedLabels.joinToString(", ")}"
-                    } else {
-                        "Error: no answer received"
-                    }
-                }
-            }
+            // 无答案的三种结局（超时 / 跳过 / 空答）如实回填并以 Error 开头 —— 见
+            // AskUserChoiceOutcome（与 AskUser 的三态收场对齐，沉默不等于默许）。
+            AskUserChoiceOutcome.render(answer, question)
         } catch (e: Exception) {
             "Error: AskUserChoice failed: ${e.message}"
         }
