@@ -4,10 +4,26 @@ name: PR Labeler
 # Automatically labels PRs by the paths they touch (config: .github/labeler.yml).
 # Labels make triage/review faster: filter by area (core/android/terminal/ui),
 # by risk surface (ci/build), or by docs-only changes.
+#
+# 触发事件是 pull_request 而不是 pull_request_target：
+#   GitHub 对**公开仓库**默认禁止 pull_request_target（默认事件策略，见
+#   https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target）。
+#   2026-12-05 起本仓库每一次 PR 事件都是 startup_failure：零 job、零 check-run，
+#   run 摘要页注解原文「GitHub restricts `pull_request_target` on public
+#   repositories by default. To allow the event trigger, configure an Actions
+#   policy.」。工作流文件本身合法（2026-10-31 起到 11-29 的运行全部成功，期间
+#   本文件一字未改；第一个失败恰是其后首个 PR 的 opened 事件）。
+#   打标签不需要任何 secret，只需要 pull-requests: write 的 GITHUB_TOKEN——
+#   官方建议「不需要额外 secret 访问就用 pull_request」。
+# 同仓分支的 PR：GITHUB_TOKEN 可授予 pull-requests: write，标签照常打。
+# fork 发起的 PR：pull_request 只发只读 token，打标签必然 403（Resource not
+#   accessible by integration）—— 用 job 级 if 显式跳过，而不是留一个红叉。
+# 若将来要恢复对 fork PR 打标签：由仓库/组织在 Actions 策略里显式放行
+#   pull_request_target（安全决策，需仓库主人操作），本文件不自行放宽。
 # ─────────────────────────────────────────────────────────────────────────────
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -21,10 +37,14 @@ concurrency:
 jobs:
   label:
     name: Label by changed paths
+    # 只处理同仓分支的 PR；head.repo 为空（私有仓的 fork PR）同样落入跳过分支。
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/labeler@v5
+      # v7 = node24 构建，输入 / 配置格式 / 行为与 v5 一致（v5 末版是 node20-only，
+      # 每次运行都被强制切到 node24 并打弃用告警）。
+      - uses: actions/labeler@v7
         with:
           repo-token: "${{ secrets.GITHUB_TOKEN }}"
           sync-labels: true
