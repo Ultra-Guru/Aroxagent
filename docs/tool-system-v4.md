@@ -90,7 +90,11 @@ v2 定义了工具是什么，v3 让工具在循环里不死，v4 让**工具默
   `mcp-annotations-untrusted` tag —— 风险门据此把它们送回确认面（服务器级会话
   放行）。映射的唯一出口是 `McpAnnotationTrust.resolveAnnotations`。背景与用户
   侧规则见 `docs/mcp-sandbox.md`「服务器注解是未受信任的提示」；
-- 旧三个代理工具（McpList/McpConnect/McpCall）保留为兜底路径。
+- 旧三个代理工具（McpList/McpConnect/McpCall）保留为兜底路径。`McpCall` 的目标
+  服务器只在调用参数里，由工具在调用期申报（`McpServerProxyCall`，
+  `SafeAgentTool` 包装透传）：触达未受信任服务器时风险门按目标服务器走同一
+  确认面与服务器级会话放行，触达受信任服务器时行为不变；代理自身注解恒为
+  非只读 / 非幂等，且不消费工具级会话放行（规则见 `docs/mcp-sandbox.md`）。
 
 ### 3.7 强制函数调用（「调用函数」菜单的 v4 语义）
 - `ToolChoiceSpec`（llm-adapter）：Auto / Required / **Function(name)** / None —— 每请求级，新增 5 参重载贯通 `LlmClient → ModelRuntime → DefaultModelRuntime → StreamingOpenAiClient`（带默认实现，全部既有实现与测试零改动；SingleClientModelRuntime 覆写透传，legacy 路径不丢 tool_choice）；
