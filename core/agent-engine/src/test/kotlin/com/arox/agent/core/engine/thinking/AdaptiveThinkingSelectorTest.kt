@@ -154,6 +154,32 @@ class AdaptiveThinkingSelectorTest {
         assertEquals(ThinkingLevel.MAXIMUM, d.level)
     }
 
+    @Test
+    fun `recent errors at MAXIMUM do not claim an escalation that never happened`() {
+        // 超长(+3) + 多步(+2) + 代码(+2) + 强风险(+3) = 10 → 已是 MAXIMUM；
+        // 错误恢复 +2 只进评分（12）：升一档是空操作，理由串不得声称「升一档」
+        // （计分因子照常记录）。
+        val d = select(
+            "先备份再操作：需要卸载旧版本，然后 rm -rf 清理残留目录，" +
+                "接着重装并配置权限，用 git 管理改动，每一步都要验证。" +
+                "以下是详细需求与边界情况说明。".repeat(110),
+            recentErrors = 1
+        )
+        assertEquals(ThinkingLevel.MAXIMUM, d.level)
+        assertTrue("封顶时不得声称升一档：${d.reason}", !d.reason.contains("错误恢复升一档"))
+        assertTrue("计分因子照常记录：${d.reason}", d.reason.contains("错误恢复(1次)+2"))
+        assertTrue("评分含错误恢复加分：${d.reason}", d.reason.contains("评分 12"))
+        assertTrue("零调整不带括号段：${d.reason}", d.reason.endsWith("MAXIMUM"))
+    }
+
+    @Test
+    fun `risk floor is not claimed when threshold result is already DEEP or above`() {
+        // 评分已到 DEEP 以上：风险词保底是空操作，不进调整段。
+        val d = select("先分析然后执行 git 操作，注意 rm -rf 风险并逐步验证，详细说明每一步。".repeat(20))
+        assertTrue(d.level >= ThinkingLevel.DEEP)
+        assertTrue("已是 DEEP 以上时不写保底：${d.reason}", !d.reason.contains("风险词保底DEEP"))
+    }
+
     // ── 6. 规划期首轮保底 ──────────────────────────────────────
 
     @Test

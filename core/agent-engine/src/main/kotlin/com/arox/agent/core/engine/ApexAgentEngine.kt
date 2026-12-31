@@ -846,16 +846,16 @@ class ApexAgentEngine(
             // #170：终端主动性 —— 轮次级建议注入（会话流切换/Ubuntu 预备/失败恢复）。
             terminalAdvisor.onIterationStart(lastUserPromptText(conversationHistory) ?: "")
                 ?.let { addMessage(LlmMessage.System(it.systemNote)) }
-            // 每轮迭代重新触发 ThinkingStart（第 2..N 轮 UI 指示器刷新）。
-            var thinkingEmittedForIteration = false
+            // 每轮迭代重新触发 ThinkingStart（第 2..N 轮 UI 指示器刷新；旧实现
+            // 的 thinkingEmittedForIteration 是 write-only 旗标——只写不读，已删）。
             emit(AgentEvent.IterationStart(iteration))
 
             // P7: 每轮迭代前检查是否需要压缩
             maybeCompressContext(emit)
 
-            if (thinkingController.effectiveLevel(config) != ThinkingLevel.NONE && !thinkingEmittedForIteration) {
-                emit(AgentEvent.ThinkingStart(iteration, thinkingController.effectiveLevel(config)))
-                thinkingEmittedForIteration = true
+            val effectiveThinkingLevel = thinkingController.effectiveLevel(config)
+            if (effectiveThinkingLevel != ThinkingLevel.NONE) {
+                emit(AgentEvent.ThinkingStart(iteration, effectiveThinkingLevel))
             }
 
             // 隐式记忆旁路：LLM 推理前尝试"肌肉记忆"FSM 宏执行，命中则跳过

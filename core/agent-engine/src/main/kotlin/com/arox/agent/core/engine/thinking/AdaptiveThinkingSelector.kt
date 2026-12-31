@@ -23,8 +23,9 @@ data class AdaptiveInput(
  * AUTO 档选档结果：档位 + 可解释理由（UI / 日志可见）。
  *
  * 理由为中文短语拼接关键因子，如
- * `代码/命令+2、风险词(rm -rf)+3 → 评分 5 → DEEP（风险词保底 DEEP）`，
+ * `代码/命令+2、风险词+3 → 评分 5 → DEEP（风险词保底 DEEP）`，
  * 供 [ThinkingProfile.decisionReason] 注入 system prompt 与 UI 展示。
+ * SPE-01 净化：因子标签只含维度名与权重，不回显命中词原文。
  */
 data class AdaptiveDecision(val level: ThinkingLevel, val reason: String)
 
@@ -40,9 +41,9 @@ data class AdaptiveDecision(val level: ThinkingLevel, val reason: String)
  *
  * | 维度 | 条件 | 加分 | 出处 |
  * |------|------|------|------|
- * | 文本长度 | > 500 字 +2；> 1500 字 +3（替换不叠加） | 长需求含隐式多步 | 共享 |
+ * | 文本长度（有效口径） | > 500 字 +2；> 1500 字 +3（替换不叠加） | +2 / +3 | 共享 |
  * | 多步指示词 | 然后/接着/步骤/多任务 与词边界 first/then/step/plan（单字「先」误报已移除） | +2 | 共享 |
- * | 代码/命令含量 | ``` 代码块 / `$ ` 提示符 / git·npm·apt·gradle 等命令词 | +2 | 共享 |
+ * | 代码/命令含量 | 围栏代码块 / `$ ` 提示符 / git·npm·apt·gradle 等命令词 | +2 | 共享 |
  * | 强风险词 | rm -rf / 格式化 / 刷机 / factory reset / wipe | +3，**硬保底 DEEP** | 共享 |
  * | 弱风险词 | 删除 / 卸载 / uninstall | +1（不保底） | 共享 |
  * | 语境风险词 | 动作动词 +「权限」搭配 | +1（不保底） | 共享 |
@@ -65,9 +66,12 @@ data class AdaptiveDecision(val level: ThinkingLevel, val reason: String)
  * - 长任务深水区（historyToolCalls > 15）→ 至少 **STANDARD**
  *   （大量工具调用后上下文复杂度上升，需要一致性与反思防跑偏）。
  *
+ * 调整项只在**真实改变档位**时写进理由：已在封顶档（MAXIMUM）时「错误恢复
+ * 升一档」是空操作，不写入（理由串不得声称未发生的调整）。
+ *
  * ## 短平快
  *
- * 输入 < 80 字符且无任何指示词/代码/风险信号 → 评分必然 < 3 → LIGHT，
+ * 输入有效长度 < 80 字符且无任何指示词/代码/风险信号 → 评分必然 < 3 → LIGHT，
  * 理由标注「短平快」。该规则与阈值表天然一致，无需额外分支。
  *
  * 纯函数、无状态：同一 [AdaptiveInput] 永远得到同一决策。
@@ -79,11 +83,12 @@ class AdaptiveThinkingSelector {
         val text = input.userText
         val analysis = ThinkingSignalAnalyzer.analyze(text)
         val factors = analysis.labels.toMutableList()
-        var score = analysis.score
+        var score = analysis.sharedScore
 
         // ── 本类专有维度：错误恢复（近期出错 → 加深一档反思）──
         if (input.recentErrors > 0) {
-            score += 2; factors.add("错误恢复(${input.recentErrors}次)+2")
+            score += 2
+            factors.add("错误恢复(${input.recentErrors}次)+2")
         }
 
         // ── 总分 → 基础档位 ──
@@ -102,15 +107,19 @@ class AdaptiveThinkingSelector {
 
         // 错误恢复升一档：评分 +2 之外显式保证「升一档」语义 —— 仅靠 +2 跨不过
         // 档位边界时会卡在原档（如零信号任务 0+2=2 仍是 LIGHT），故直接提升
-        // 一档；MAXIMUM 已封顶不再升。
+        // 一档；MAXIMUM 已封顶不再升，也不写「升一档」调整项（空操作不进理由）。
         if (input.recentErrors > 0) {
-            level = when (level) {
+            val escalated = when (level) {
                 ThinkingLevel.LIGHT -> ThinkingLevel.STANDARD
                 ThinkingLevel.STANDARD -> ThinkingLevel.DEEP
-                ThinkingLevel.DEEP, ThinkingLevel.MAXIMUM -> ThinkingLevel.MAXIMUM
+                ThinkingLevel.DEEP -> ThinkingLevel.MAXIMUM
+                ThinkingLevel.MAXIMUM -> ThinkingLevel.MAXIMUM
                 ThinkingLevel.NONE, ThinkingLevel.AUTO -> level // 不可达（基础档位不含），穷举保护
             }
-            adjustments.add("错误恢复升一档")
+            if (escalated != level) {
+                level = escalated
+                adjustments.add("错误恢复升一档")
+            }
         }
 
         if (analysis.riskWord != null && level < ThinkingLevel.DEEP) {
