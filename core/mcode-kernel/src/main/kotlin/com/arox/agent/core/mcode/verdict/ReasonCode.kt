@@ -6,14 +6,18 @@ import kotlinx.serialization.Serializable
 /**
  * `ReasonCode` 封闭枚举（卷02 §13.5 / A3-2）—— 内核与执行器统一的终态原因码。
  *
- * - 内核 12 个 + 执行器 6 个原子码，整型码随 AIDL `protocolVersion` 一起版本化；新增码必须走 ADR 变更。
+ * - 共 17 个码（编号 1..17 连续稠密，ErrorTaxonomyTest 钉死）：编号 1..12 为内核段、
+ *   13..17 为执行器原子码段；按作者计 KERNEL 11 + EXECUTOR 6 —— [SLOT_STALE]
+ *   编号落在内核段但作者为 EXECUTOR（两边都可能，见 [authoredBy]）。
+ *   （旧注释写「内核 12 + 执行器 6」= 18 ≠ 17：编号段与作者两种口径混算。）
+ *   整型码随 AIDL `protocolVersion` 一起版本化；新增码必须走 ADR 变更。
  * - 一条 Observation 有且仅有一个 `author = EXECUTOR` 的 `final_reason_code`；
  *   内核的 `intent_consistency_hint` 是并列的 trace 字段，不改码、不触发重试（单一裁决点 A2-2）。
  * - 这不是安全仪表盘：枚举不得汇聚成任何「安全分数」（INV-02）。
  */
 @Serializable
 enum class ReasonCode(val code: Int, val author: ReasonAuthor) {
-    // ── 内核 12 ──────────────────────────────────────────────────────────────
+    // ── 内核段（编号 1..12；SLOT_STALE 作者为 EXECUTOR，列在此处只为编号连续）────
     ALL_REQUIRED_ASSERTIONS_PASSED(1, ReasonAuthor.KERNEL),
     VALIDATOR_FAILED(2, ReasonAuthor.KERNEL),
     NAVIGATION_NOT_ARRIVED(3, ReasonAuthor.KERNEL),
@@ -27,7 +31,8 @@ enum class ReasonCode(val code: Int, val author: ReasonAuthor) {
     ENV_ANOMALY(11, ReasonAuthor.KERNEL),
     ALIGNMENT_REJECTED(12, ReasonAuthor.KERNEL),
 
-    // ── 执行器 6 个原子码（映射不是替换，不得削表）────────────────────────────
+    // ── 执行器原子码段（编号 13..17，5 个；第 6 个执行器码 SLOT_STALE(8) 在上方。
+    //    映射不是替换，不得削表）──────────────────────────────────────────────────
     CAPABILITY_UNAVAILABLE(13, ReasonAuthor.EXECUTOR),
     CONSENT_REQUIRED(14, ReasonAuthor.EXECUTOR),
     PRECONDITION_FAILED(15, ReasonAuthor.EXECUTOR),
