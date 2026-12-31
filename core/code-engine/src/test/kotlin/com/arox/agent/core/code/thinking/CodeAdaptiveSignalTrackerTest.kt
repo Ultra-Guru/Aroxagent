@@ -10,7 +10,7 @@ import org.junit.Test
  *
  * 断言四件事：
  * 1. 单 run 时序契约：预检读归档 → beginRun 只清本轮 → endRun 归档本轮；
- * 2. 滑窗尺寸：超窗弹出最旧（与观察器 RECENT_WINDOW=3 口径一致）；
+ * 2. 滑窗尺寸：超窗弹出最旧（默认尺寸与 AdaptivePolicy.windowSize=3 口径一致）；
  * 3. 会话边界：resetConversation 全量清零（跨会话信号不泄漏）；
  * 4. 与选档器联训：tracker 快照直接喂 select / escalateOnDeepWater。
  */
@@ -85,6 +85,20 @@ class CodeAdaptiveSignalTrackerTest {
         t.onToolComplete(true)
         t.onToolComplete(false)
         assertEquals(1, t.escalationSignals().recentWindowErrors)
+    }
+
+    @Test
+    fun `default window follows adaptive policy window size`() {
+        // 单一事实源：默认滑窗尺寸取 AdaptivePolicy.DEFAULT.windowSize——升级观察器
+        // 按 policy.windowSize 解读失败计数，Tracker 另设常量时改一处即漂移。
+        val n = AdaptivePolicy.DEFAULT.windowSize
+        val t = CodeAdaptiveSignalTracker()
+        t.beginRun()
+        repeat(n) { t.onToolComplete(false) }
+        repeat(n) { t.onToolComplete(true) }
+        assertEquals("窗口外（策略窗口 n 次）的失败不得计入", 0, t.escalationSignals().recentWindowErrors)
+        repeat(n - 1) { t.onToolComplete(false) }
+        assertEquals("窗口内失败数按策略窗口计", n - 1, t.escalationSignals().recentWindowErrors)
     }
 
     // ═══ 会话边界 ═══

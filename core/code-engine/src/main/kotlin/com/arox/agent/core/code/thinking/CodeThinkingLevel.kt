@@ -90,16 +90,17 @@ enum class CodeThinkingLevel(val level: Int, val description: String) {
         AUTO -> AUTO_FALLBACK_LEVEL.toAgentLevel()
     }
 
-    /** 对应的 thinking_budget（支持此参数的模型如 Gemini；AUTO = null 不直接映射）。 */
+    /**
+     * 对应的 thinking_budget（支持此参数的模型如 Gemini；AUTO = null 不直接
+     * 映射，UI 预算徽标据此显示 auto）。
+     *
+     * 取自 [CodeThinkingProfile.forLevel] 画像表（单一事实源：NONE..MAXIMUM
+     * 跟随通用表，深水两档双倍 / 四倍于 MAXIMUM 在画像表显式建模）——旧实现
+     * 在这里第三次手抄同一组数字，是漂移隐患。
+     */
     fun toThinkingBudget(): Int? = when (this) {
-        NONE -> 0
-        LIGHT -> 256
-        STANDARD -> 1024
-        DEEP -> 4096
-        MAXIMUM -> 16384
-        ULTRACODE -> 32768 // 编码深水档：双倍于 MAXIMUM
-        APEXCODE -> 65536 // 巅峰档：四倍于 MAXIMUM
         AUTO -> null
+        else -> CodeThinkingProfile.forLevel(this).thinkingBudget
     }
 
     /**
@@ -107,14 +108,13 @@ enum class CodeThinkingLevel(val level: Int, val description: String) {
      * 持久化到默认 ModelProfile）。ULTRACODE / APEXCODE 同映射 "MAX"——
      * Provider 侧 MAX 已是天花板，两档与 MAXIMUM 的真实差异由编码指令
      * （[CodeThinkingPrompts]）+ 旋钮补偿（[CodeThinkingProfile]）拉开。
+     *
+     * 取自 [CodeThinkingProfile.forLevel] 画像表（NONE 档 effort 为 null =
+     * 不下发 reasoning 字段；AUTO 恒返回哨兵）。
      */
     fun toReasoningEffortName(): String? = when (this) {
-        NONE -> null
-        LIGHT -> "LOW"
-        STANDARD -> "MEDIUM"
-        DEEP -> "HIGH"
-        MAXIMUM, ULTRACODE, APEXCODE -> "MAX"
         AUTO -> "adaptive" // 哨兵值：调用方必须特判 AUTO，不回退 ReasoningEffort.NONE
+        else -> CodeThinkingProfile.forLevel(this).reasoningEffortName
     }
 
     /**

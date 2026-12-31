@@ -6,8 +6,15 @@ import kotlin.math.roundToInt
 /**
  * # Code Thinking Profile — Coding 模式七档执行画像
  *
- * 与 agent-engine 六档画像（ThinkingProfile）**平行分立**：这里的表只
- * 服务 coding 工作流，多出的两行是编码深水档 ULTRACODE / APEXCODE。
+ * 与 agent-engine 六档画像（ThinkingProfile）的关系是**延伸**而非平行复制：
+ * NONE..MAXIMUM 五个共享档位的 budget / effort / 迭代倍率 / 工具输出预算 /
+ * 压缩倍率直接取自通用 [ThinkingProfile.forLevel]（单一事实源）——同一档位
+ * 在 Agent 页与 Coding 页的模型原生参数永不漂移（旧实现此处手抄一份、
+ * [CodeThinkingLevel.toThinkingBudget] / [CodeThinkingLevel.toReasoningEffortName]
+ * 再各抄一份，同一组数字散落三处，改通用表任何一格都要靠人肉同步）；本表
+ * 只补充 coding 专属的两样东西：
+ * - 编码语境的 UI 描述（读→改→验→回读等，不是通用描述）；
+ * - MAXIMUM 之上的两个编码深水档 ULTRACODE / APEXCODE（通用表不存在）。
  *
  * ## 与引擎的分工（映射打底 + 旋钮反补）
  *
@@ -17,15 +24,15 @@ import kotlin.math.roundToInt
  * compensated\* 纯函数反补（经 `patchConfig` 覆写引擎配置基数）：
  * 补偿除数实时读引擎 [ThinkingProfile] 表（SPE-03 P1-5，无硬编码关联）。
  *
- * | 档位      | budget | effort | 迭代倍率 | 工具输出预算 | 压缩倍率 |
- * |-----------|--------|--------|----------|--------------|----------|
- * | NONE      | 0      | null   | ×0.8     | 6000         | 1.2      |
- * | LIGHT     | 256    | LOW    | ×0.9     | 7000         | 1.0      |
- * | STANDARD  | 1024   | MEDIUM | ×1.0     | 8000         | 1.0      |
- * | DEEP      | 4096   | HIGH   | ×1.2     | 9000         | 1.0      |
- * | MAXIMUM   | 16384  | MAX    | ×1.5     | 10000        | 1.0      |
- * | ULTRACODE | 32768  | MAX    | ×2.0     | 12000        | 1.0      |
- * | APEXCODE  | 65536  | MAX    | ×3.0     | 16000        | 0.9      |
+ * | 档位      | budget | effort | 迭代倍率 | 工具输出预算 | 压缩倍率 | 出处 |
+ * |-----------|--------|--------|----------|--------------|----------|------|
+ * | NONE      | 0      | null   | ×0.8     | 6000         | 1.2      | 通用表 |
+ * | LIGHT     | 256    | LOW    | ×0.9     | 7000         | 1.0      | 通用表 |
+ * | STANDARD  | 1024   | MEDIUM | ×1.0     | 8000         | 1.0      | 通用表 |
+ * | DEEP      | 4096   | HIGH   | ×1.2     | 9000         | 1.0      | 通用表 |
+ * | MAXIMUM   | 16384  | MAX    | ×1.5     | 10000        | 1.0      | 通用表 |
+ * | ULTRACODE | 32768  | MAX    | ×2.0     | 12000        | 1.0      | 本表 |
+ * | APEXCODE  | 65536  | MAX    | ×3.0     | 16000        | 0.9      | 本表 |
  *
  * ## APEX 五问清单
  *
@@ -64,59 +71,39 @@ data class CodeThinkingProfile(
 5. Regression: did you scan callers and similar patterns, and re-run the verification matrix (build / lint / test / re-read)?
 If any check fails, fix the gap with tools first; only then deliver the final answer."""
 
-        /** 档位 → 画像全量静态表（7 深度档；AUTO 元档不在表内——由预检解析后用该档画像）。 */
+        /**
+         * 档位 → 画像全量静态表（7 深度档；AUTO 元档不在表内——由预检解析后用该档画像）。
+         *
+         * NONE..MAXIMUM 经 [sharedTier] 取通用表数值 + 编码语境描述；
+         * 深水两档是 coding 专属延伸，在本表显式建模。
+         */
         fun forLevel(level: CodeThinkingLevel): CodeThinkingProfile = when (level) {
-            CodeThinkingLevel.NONE -> CodeThinkingProfile(
-                level = CodeThinkingLevel.NONE,
-                thinkingBudget = 0,
-                reasoningEffortName = null,
-                maxIterationsScale = 0.8f,
-                toolOutputBudget = 6000,
-                compressionAggressiveness = 1.2f,
+            CodeThinkingLevel.NONE -> sharedTier(
+                level,
                 uiDescriptionZh = "直接动手：跳过推理，快进快出（迭代×0.8、更早压缩省 token）",
                 uiDescriptionEn = "Act directly, no reasoning; fast in-and-out (iterations x0.8, earlier compression)"
             )
 
-            CodeThinkingLevel.LIGHT -> CodeThinkingProfile(
-                level = CodeThinkingLevel.LIGHT,
-                thinkingBudget = 256,
-                reasoningEffortName = "LOW",
-                maxIterationsScale = 0.9f,
-                toolOutputBudget = 7000,
-                compressionAggressiveness = 1.0f,
+            CodeThinkingLevel.LIGHT -> sharedTier(
+                level,
                 uiDescriptionZh = "一读一改：扫一眼目标处就改，省 token 的轻量推理",
                 uiDescriptionEn = "Glance-edit: read the spot, patch, glance the result — token-light"
             )
 
-            CodeThinkingLevel.STANDARD -> CodeThinkingProfile(
-                level = CodeThinkingLevel.STANDARD,
-                thinkingBudget = 1024,
-                reasoningEffortName = "MEDIUM",
-                maxIterationsScale = 1.0f,
-                toolOutputBudget = 8000,
-                compressionAggressiveness = 1.0f,
+            CodeThinkingLevel.STANDARD -> sharedTier(
+                level,
                 uiDescriptionZh = "标准编码循环：读→改→验→回读，diff 最小化",
                 uiDescriptionEn = "Standard coding loop: read → edit → verify → re-read, minimal diff"
             )
 
-            CodeThinkingLevel.DEEP -> CodeThinkingProfile(
-                level = CodeThinkingLevel.DEEP,
-                thinkingBudget = 4096,
-                reasoningEffortName = "HIGH",
-                maxIterationsScale = 1.2f,
-                toolOutputBudget = 9000,
-                compressionAggressiveness = 1.0f,
+            CodeThinkingLevel.DEEP -> sharedTier(
+                level,
                 uiDescriptionZh = "改动集思维：先建改动清单再动手，每处改动关联验证方式",
                 uiDescriptionEn = "Changeset mindset: list every change before acting, tie each to its verification"
             )
 
-            CodeThinkingLevel.MAXIMUM -> CodeThinkingProfile(
-                level = CodeThinkingLevel.MAXIMUM,
-                thinkingBudget = 16384,
-                reasoningEffortName = "MAX",
-                maxIterationsScale = 1.5f,
-                toolOutputBudget = 10000,
-                compressionAggressiveness = 1.0f,
+            CodeThinkingLevel.MAXIMUM -> sharedTier(
+                level,
                 uiDescriptionZh = "不变量守护：识别不变量与连锁影响，改后全链路核对",
                 uiDescriptionEn = "Invariant guarding: identify invariants & ripple effects, re-check the whole chain after edits"
             )
@@ -149,6 +136,33 @@ If any check fails, fix the gap with tools first; only then deliver the final an
             // [CodeThinkingLevel.AUTO_FALLBACK_LEVEL] 占位（SPE-02 P0-3：
             // 四处同源——引擎不应收到 AUTO，本行仅防御性兜底）。
             CodeThinkingLevel.AUTO -> forLevel(CodeThinkingLevel.AUTO_FALLBACK_LEVEL)
+        }
+
+        /**
+         * 共享档（NONE..MAXIMUM）画像：数值旋钮全部取通用 [ThinkingProfile]
+         * 对应档（[CodeThinkingLevel.toAgentLevel] 对这五档是一一映射），
+         * 只换 coding 语境的 UI 描述。
+         *
+         * 单一事实源契约（CodeThinkingProfileTest 钉住）：通用表改任何一格，
+         * coding 侧同步跟随——这是 [compensatedMaxIterations] 「除数实时读
+         * 通用表」的同一纪律延伸到全部五个旋钮。
+         */
+        private fun sharedTier(
+            level: CodeThinkingLevel,
+            uiDescriptionZh: String,
+            uiDescriptionEn: String
+        ): CodeThinkingProfile {
+            val generic = ThinkingProfile.forLevel(level.toAgentLevel())
+            return CodeThinkingProfile(
+                level = level,
+                thinkingBudget = generic.thinkingBudget,
+                reasoningEffortName = generic.reasoningEffortName,
+                maxIterationsScale = generic.maxIterationsScale,
+                toolOutputBudget = generic.toolOutputBudget,
+                compressionAggressiveness = generic.compressionAggressiveness,
+                uiDescriptionZh = uiDescriptionZh,
+                uiDescriptionEn = uiDescriptionEn
+            )
         }
 
         // ═══ 旋钮补偿纯函数（深水两档的「映射 MAXIMUM 打底 + 增量反补」）═══

@@ -83,6 +83,56 @@ class CodeThinkingProfileTest {
             }
     }
 
+    // ═══ 单一事实源：共享档位数值取自通用表（防手抄漂移）═══
+
+    /**
+     * 漂移守卫：NONE..MAXIMUM 五个共享档位的全部数值旋钮必须与通用
+     * [ThinkingProfile] 表逐一相等。旧实现在 coding 侧手抄一份（再在
+     * CodeThinkingLevel 手抄第三份），改通用表任何一格都要靠人肉同步——
+     * 本测试让「抄了但没同步」当场翻红。
+     */
+    @Test
+    fun `shared tiers take every knob from the generic thinking profile table`() {
+        val shared = listOf(
+            CodeThinkingLevel.NONE, CodeThinkingLevel.LIGHT, CodeThinkingLevel.STANDARD,
+            CodeThinkingLevel.DEEP, CodeThinkingLevel.MAXIMUM
+        )
+        shared.forEach { level ->
+            val coding = CodeThinkingProfile.forLevel(level)
+            val generic = ThinkingProfile.forLevel(level.toAgentLevel())
+            assertEquals("budget 随通用表（$level）", generic.thinkingBudget, coding.thinkingBudget)
+            assertEquals("effort 随通用表（$level）", generic.reasoningEffortName, coding.reasoningEffortName)
+            assertEquals("迭代倍率随通用表（$level）", generic.maxIterationsScale, coding.maxIterationsScale, 0.0001f)
+            assertEquals("工具输出预算随通用表（$level）", generic.toolOutputBudget, coding.toolOutputBudget)
+            assertEquals("压缩倍率随通用表（$level）", generic.compressionAggressiveness, coding.compressionAggressiveness, 0.0001f)
+            // UI 描述是 coding 专属的，不与通用表混用
+            assertTrue("coding 侧保留自己的中文描述（$level）", coding.uiDescriptionZh != generic.uiDescriptionZh)
+        }
+    }
+
+    @Test
+    fun `deep water tiers extend beyond the generic maximum`() {
+        // 深水两档是 coding 专属延伸：倍率 / 预算严格高于 MAXIMUM，effort 同 MAX（Provider 天花板）。
+        val maximum = CodeThinkingProfile.forLevel(CodeThinkingLevel.MAXIMUM)
+        listOf(CodeThinkingLevel.ULTRACODE, CodeThinkingLevel.APEXCODE).forEach { level ->
+            val p = CodeThinkingProfile.forLevel(level)
+            assertTrue("$level 迭代倍率高于 MAXIMUM", p.maxIterationsScale > maximum.maxIterationsScale)
+            assertTrue("$level budget 高于 MAXIMUM", (p.thinkingBudget ?: 0) > (maximum.thinkingBudget ?: 0))
+            assertTrue("$level 输出预算高于 MAXIMUM", p.toolOutputBudget > maximum.toolOutputBudget)
+            assertEquals("$level effort 与 MAXIMUM 同为 MAX", "MAX", p.reasoningEffortName)
+        }
+    }
+
+    @Test
+    fun `level budget and effort helpers read the same profile table`() {
+        // CodeThinkingLevel.toThinkingBudget / toReasoningEffortName 不再各自手抄：与画像表逐档相等。
+        CodeThinkingLevel.entries.filter { it.isDepthTier }.forEach { level ->
+            val p = CodeThinkingProfile.forLevel(level)
+            assertEquals("toThinkingBudget 与画像表同源（$level）", p.thinkingBudget, level.toThinkingBudget())
+            assertEquals("toReasoningEffortName 与画像表同源（$level）", p.reasoningEffortName, level.toReasoningEffortName())
+        }
+    }
+
     // ═══ 补偿数学：端到端等式（核心契约；引擎倍率实时读表）═══
 
     /** 引擎侧对映射后档位的自乘倍率（SPE-03 P1-5：实时读表，不写死 1.5）。 */
