@@ -129,7 +129,7 @@ class UpdateDownloader(private val context: Context) {
      * 都以 [DownloadAwaiter.Outcome.Failed] 返回（detail 带下载 id 与原因），
      * 由各引擎映射成自己的失败态；协程取消原样上抛。
      */
-    suspend fun awaitCompletion(
+    internal suspend fun awaitCompletion(
         id: Long,
         stallTimeoutMs: Long = DownloadAwaiter.DEFAULT_STALL_TIMEOUT_MS,
         onTick: (percent: Int, bytes: Long) -> Unit
