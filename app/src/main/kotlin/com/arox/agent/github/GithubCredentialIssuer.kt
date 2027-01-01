@@ -13,9 +13,12 @@ import java.util.UUID
  *
  * - **PAT 不进任何进程 env**：复合命令（`git pull && curl …`）与恶意
  *   仓库 hooks 继承到的只有脚本**路径**；
- * - **凭据只流向 github.com**：脚本校验 git 传入的提示串（"Username
- *   for 'https://github.com/'…"）必须指向 github.com 才应答，其他主机
- *   一律退出非零（git 得到空凭据 → 认证失败，诚实报错）；
+ * - **凭据只流向 github.com**：脚本从 git 传入的提示串（"Username
+ *   for 'https://github.com/'…"）里取出 URL，**host 精确等于** github.com
+ *   （`[user@]github.com[:port]`，大小写不敏感）才应答，其他一律退出非零
+ *   （git 得到空凭据 → 认证失败，诚实报错）。旧实现是子串通配
+ *   `Username*github.com*`：`https://evil.example/github.com/x` 这类
+ *   路径里带 github.com 的 URL 也能拿到 PAT；
  * - **单次生命周期**：[IssuedCredentials.dispose] 在命令结束后删除脚本
  *   （runner 通道显式调用）；终端通道（ProotCommandSpawner）无法感知
  *   进程结束，靠 [issue] 每次签发前的惰性清扫（[STALE_MS]）兜底；
@@ -79,10 +82,28 @@ object GithubCredentialIssuer {
             hostFile.writeText(
                 """#!/bin/sh
 # Guru one-shot git credential bridge (audit P0-1) — auto-deleted after the command
+# git asks: "Username for '<url>': " / "Password for '<url>': ". Answer ONLY when the
+# URL's host is exactly github.com. A host that merely contains "github.com"
+# (https://evil.example/github.com, https://github.com.evil.example,
+# https://github.com@evil.example) gets nothing: exit non-zero so git fails
+# honestly instead of handing the PAT to another server.
 case "${'$'}1" in
-  Username*github.com*) echo guru ;;
-  Password*github.com*) echo '$token' ;;
+  Username\ for\ \'*) kind=Username ;;
+  Password\ for\ \'*) kind=Password ;;
   *) exit 1 ;;
+esac
+q="'"
+url="${'$'}1"; url="${'$'}{url#*${'$'}q}"; url="${'$'}{url%%${'$'}q*}"
+auth="${'$'}{url#*://}"
+[ "${'$'}auth" = "${'$'}url" ] && exit 1
+auth="${'$'}{auth%%/*}"
+auth="${'$'}{auth##*@}"
+host="${'$'}{auth%%:*}"
+host=$(printf '%s' "${'$'}host" | tr 'A-Z' 'a-z')
+[ "${'$'}host" = "github.com" ] || exit 1
+case "${'$'}kind" in
+  Username) printf '%s\n' guru ;;
+  Password) printf '%s\n' '$token' ;;
 esac
 """
             )
