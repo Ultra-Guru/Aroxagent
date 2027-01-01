@@ -55,7 +55,7 @@ AUTO）：
 
 | 维度 | 条件 | 加分 |
 |------|------|------|
-| 文本长度（有效口径） | 剥离代码围栏/@file/URL 后 >500 字 +2；>1500 字 +3 | 长需求含隐式多步 |
+| 文本长度（有效口径） | 剥离代码围栏/@file/URL 后 >500 字 +2；>1500 字 +3（替换不叠加） | +2 / +3 |
 | 多步指示词 | 然后/接着/步骤/多任务 或词边界 first/then/step/plan | +2 |
 | 代码/命令含量 | ``` 围栏 / `$ ` / 词边界 git·npm·gradle 等 | +2 |
 | **编码意图**（coding 专有） | @file 引用 / CodeEdit·CodeGrep 语义词 / 「实现/重构+函数/类」形态 | **+1** |
@@ -65,7 +65,12 @@ AUTO）：
 | 错误史 | 上一轮 run 有失败（换任务时衰减清零） | +2 且显式升一档 |
 
 否定/只读语境（「不要删除」「只读分析」「dry-run」）在命中词前 12 字符
-窗口内 → 风险维度整体抑制。
+窗口内 → 该**出现位置**的风险维度抑制。命中词的全部出现位置都参与判定，
+任一位置不在否定窗口内即计分（取最早的非否定命中）——「不要 rm -rf /a，
+改为 rm -rf /b」后文真正的破坏性指令不再被前文的否定整体遮住。
+
+调整项只在真实改变档位时写进理由：已在封顶档（MAXIMUM / ULTRACODE）时
+「错误恢复升一档」是空操作，理由串不再声称它发生过。
 
 总分 → 档位：`<3 LIGHT · 3..5 STANDARD · 6..8 DEEP · 9..11 MAXIMUM ·
 >11 ULTRACODE`。另有上轮深水区规则：上轮调用 >30 且错误 ≥2 →
@@ -136,6 +141,14 @@ AUTO）：
 - **补偿去硬编码**：`compensatedMaxIterations` 除数实时读
   `ThinkingProfile.forLevel(level.toAgentLevel()).maxIterationsScale`（引擎
   常量变更 → 公式自动跟随，契约测试读表断言全档位端到端等式）。
+- **档位数值单一事实源（2027-01）**：`CodeThinkingProfile.forLevel` 的
+  NONE..MAXIMUM 五个共享档位（budget / effort / 迭代倍率 / 工具输出预算 /
+  压缩倍率）直接取通用 `ThinkingProfile.forLevel`（只换 coding 语境的 UI
+  描述），`CodeThinkingLevel.toThinkingBudget / toReasoningEffortName` 读画像
+  表而非各自手抄；`CodeAdaptiveSignalTracker` 的默认滑窗尺寸取
+  `AdaptivePolicy.DEFAULT.windowSize`。此前同一组数字散落三处（画像表 /
+  枚举 / 通用表）+ 滑窗常量两处，改任何一格都要靠人肉同步——
+  `CodeThinkingProfileTest` 的漂移守卫让「抄了但没同步」当场翻红。
 
 ### 档位描述文案
 
@@ -147,7 +160,7 @@ AUTO）：
 | 文件 | 职责 |
 |------|------|
 | `core/code-engine/.../code/thinking/CodeThinkingLevel.kt` | coding 七档枚举（7 深度档 + AUTO）+ toAgentLevel 映射 + fromName 解析 |
-| `core/code-engine/.../code/thinking/CodeThinkingProfile.kt` | 七档画像表 + APEX 五问清单 + compensated* 旋钮补偿纯函数 |
+| `core/code-engine/.../code/thinking/CodeThinkingProfile.kt` | 七档画像表（NONE..MAXIMUM 数值取通用 ThinkingProfile，ULTRACODE / APEXCODE 本表建模）+ APEX 五问清单 + compensated* 旋钮补偿纯函数 |
 | `core/code-engine/.../code/thinking/CodeAdaptiveThinkingSelector.kt` | AUTO 预检选档 + 深水区升级观察器（纯函数） |
 | `core/code-engine/.../code/thinking/CodeThinkingPrompts.kt` | 编码特化思考指令（7 档 + AUTO 兜底 + APEX 五问内嵌） |
 | `core/code-engine/.../code/CodeAgentEngine.kt` | updateThinkingLevel 三通道 + 旋钮基数快照 |

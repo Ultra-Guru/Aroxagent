@@ -34,11 +34,12 @@ import com.arox.agent.core.engine.thinking.ThinkingSignalAnalyzer
  *
  * | 维度 | 条件 | 加分 | 出处 |
  * |------|------|------|------|
- * | 文本长度 | > 500 字 +2；> 1500 字 +3（替换不叠加） | 长需求含隐式多步 | 共享 |
- * | 多步指示词 | 先/然后/接着/步骤/first/then/step/plan | +2 | 共享 |
- * | 代码/命令含量 | ``` 代码块 / `$ ` 提示符 / git·npm·gradle 等命令词 | +2 | 共享 |
+ * | 文本长度（有效口径） | > 500 字 +2；> 1500 字 +3（替换不叠加） | +2 / +3 | 共享 |
+ * | 多步指示词 | 然后/接着/步骤/多任务 与词边界 first/then/step/plan（单字「先」误报已移除） | +2 | 共享 |
+ * | 代码/命令含量 | 围栏代码块 / `$ ` 提示符 / git·npm·gradle 等命令词 | +2 | 共享 |
  * | **编码意图**（专有） | 强编码信号：@file 引用 / CodeEdit·CodeWrite·CodeRead 语义词 / “实现/重构/修复+函数|类|接口” | **+1** | 本类 |
- * | 风险词 | 删除/uninstall/rm -rf/格式化 等 | +3，**硬保底 DEEP** | 共享 |
+ * | 强风险词 | rm -rf / 格式化 / 刷机 / factory reset / wipe | +3，**硬保底 DEEP** | 共享 |
+ * | 弱 / 语境风险词 | 删除 / 卸载 / uninstall；动作动词 +「权限」 | +1（不保底） | 共享 |
  * | 错误史 | lastRunErrors > 0（上一轮 run 的失败史） | +2 且显式升一档 | 本类 |
  *
  * ## 总分 → 档位阈值
@@ -57,6 +58,9 @@ import com.arox.agent.core.engine.thinking.ThinkingSignalAnalyzer
  * - 上一轮深水区（lastRunToolCalls > 15）→ 至少 STANDARD；
  * - 深水区 + 连环失败（lastRunToolCalls > 30 且 lastRunErrors >= 2）→
  *   至少 ULTRACODE（上轮系统性跑偏，本轮开局即编码深推理闭环）。
+ *
+ * 调整项只在**真实改变档位**时写进理由：已在封顶档（ULTRACODE）时「错误史
+ * 升一档」是空操作，不写入（理由串不得声称未发生的调整）。
  *
  * **APEXCODE 仅用户显式指定**——预检任何路径都不可能返回 APEXCODE
  * （成本防线）。
@@ -83,17 +87,19 @@ class CodeAdaptiveThinkingSelector(
      * 发送前预检：AUTO → 具体深度档。
      *
      * @param goalText 任务目标文本（用户输入，含 @file 引用原文）
-     * @param lastRunToolCalls 上一轮 run 的累计工具调用数（错误史信号）
+     * @param lastRunToolCalls 上一轮 run 的累计工具调用数（深水区信号：
+     *   上一轮深水区保底 STANDARD / 深水区连环失败保底 ULTRACODE）
      * @param lastRunErrors 上一轮 run 的错误数（引擎侧 3 滑窗口径）
      */
     fun select(goalText: String, lastRunToolCalls: Int, lastRunErrors: Int): CodeAdaptiveDecision {
         val analysis = ThinkingSignalAnalyzer.analyze(goalText, ::codingIntentSignal)
         val factors = analysis.labels.toMutableList()
-        var score = analysis.score
+        var score = analysis.sharedScore
 
         // ── 本类专有维度：上一轮错误史 ──
         if (lastRunErrors > 0) {
-            score += 2; factors.add("上轮错误史(${lastRunErrors}次)+2")
+            score += 2
+            factors.add("上轮错误史(${lastRunErrors}次)+2")
         }
 
         // ── 总分 → 基础档位 ──
@@ -111,9 +117,10 @@ class CodeAdaptiveThinkingSelector(
         val adjustments = mutableListOf<String>()
 
         // 错误史升一档：+2 之外显式保证「升一档」语义（跨不过档位边界时
-        // 直接提升）；ULTRACODE 封顶（APEXCODE 不可自动选）。
+        // 直接提升）；ULTRACODE 封顶（APEXCODE 不可自动选）——已在 ULTRACODE
+        // 时不写「升一档」调整项（空操作不进理由）。
         if (lastRunErrors > 0) {
-            level = when (level) {
+            val escalated = when (level) {
                 CodeThinkingLevel.LIGHT -> CodeThinkingLevel.STANDARD
                 CodeThinkingLevel.STANDARD -> CodeThinkingLevel.DEEP
                 CodeThinkingLevel.DEEP -> CodeThinkingLevel.MAXIMUM
@@ -121,7 +128,10 @@ class CodeAdaptiveThinkingSelector(
                 CodeThinkingLevel.ULTRACODE, CodeThinkingLevel.APEXCODE -> CodeThinkingLevel.ULTRACODE
                 CodeThinkingLevel.NONE, CodeThinkingLevel.AUTO -> level
             }
-            adjustments.add("错误史升一档")
+            if (escalated != level) {
+                level = escalated
+                adjustments.add("错误史升一档")
+            }
         }
 
         if (analysis.riskWord != null && level < CodeThinkingLevel.DEEP) {
@@ -178,8 +188,10 @@ class CodeAdaptiveThinkingSelector(
         if (recentWindowErrors < policy.errorFloor) return null
         return CodeAdaptiveDecision(
             level = CodeThinkingLevel.ULTRACODE,
-            reason = "深水区升级：本轮 ${runToolCalls} 次调用、最近 ${policy.windowSize} 次 " +
-                "工具 ${recentWindowErrors} 次失败 → 当前思路系统性跑偏，升级 ULTRACODE 重新锚定不变量"
+            // 文案口径与 [deescalateOnStabilized] 对齐：「最近 N 次工具调用 M 次失败」
+            //（旧文案多一个空格且缺「调用」二字，读起来像两个独立计数）。
+            reason = "深水区升级：本轮 ${runToolCalls} 次调用、最近 ${policy.windowSize} 次工具调用" +
+                " ${recentWindowErrors} 次失败 → 当前思路系统性跑偏，升级 ULTRACODE 重新锚定不变量"
         )
     }
 

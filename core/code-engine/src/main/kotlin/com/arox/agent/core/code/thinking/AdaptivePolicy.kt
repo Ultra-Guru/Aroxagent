@@ -11,8 +11,8 @@ package com.arox.agent.core.code.thinking
  *
  * | 参数 | 旧出处 | 语义 |
  * |------|--------|------|
- * | [windowSize] | Tracker.DEFAULT_WINDOW_SIZE = 3 | 成败滑窗尺寸 |
- * | [deepWaterCalls] | Selector.DEEP_WATER_ULTRACODE_CALLS = 30 | 深水区升级的工具调用阈值 |
+ * | [windowSize] | Tracker.DEFAULT_WINDOW_SIZE = 3（已删除——Tracker 默认值直接读本字段） | 成败滑窗尺寸 |
+ * | [deepWaterCalls] | Selector.DEEP_WATER_ULTRACODE_CALLS = 30 | 深水区升级的工具调用阈值（注意与共享分析器 `DEEP_WATER_TOOL_CALLS = 15`「上轮深水区保底 STANDARD」是两级阈值，不是同一常量） |
  * | [errorFloor] | Selector.ULTRACODE_ERROR_FLOOR = 2 | 深水区升级的滑窗失败数下限 |
  * | [cooldownToolCalls] | 无（SPE-02 新增） | 升/降档后冷却窗口：冷却内不再升/降 |
  * | [maxAutoEscalationsPerRun] | 无（SPE-02 新增） | 单 run 自动升档次数上限（成本防线） |

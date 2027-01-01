@@ -74,8 +74,11 @@ object ThinkingSignalAnalyzer {
         val signals: List<Signal>,
         val riskWord: String?
     ) {
-        /** 共享维度的计分小计（引擎专有维度与错误信号由选档器自行累加）。 */
-        val score: Int get() = signals.sumOf { it.weight }
+        /**
+         * 共享维度的计分**小计**（引擎专有维度与错误信号由选档器自行累加，
+         * 不是最终总分）——命名带 shared 以区别于选档器里的总分。
+         */
+        val sharedScore: Int get() = signals.sumOf { it.weight }
 
         /** 理由串用的标签列表（与分析顺序一致）。 */
         val labels: List<String> get() = signals.map { it.label }
@@ -111,7 +114,8 @@ object ThinkingSignalAnalyzer {
         midDimension?.invoke(text)?.let { signals.add(it) }
 
         // ── 维度 4：风险词（分层 + 否定抑制；选档器另有「保底 DEEP」规则
-        // 消费 [riskWord]——只有强风险置位）──
+        // 消费 [riskWord]——只有强风险置位）。强风险命中后弱 / 语境风险不再
+        // 叠加（同一破坏性意图只计一次）。──
         var riskWord: String? = null
         strongRiskOf(text)?.let {
             riskWord = it
@@ -124,14 +128,19 @@ object ThinkingSignalAnalyzer {
     }
 
     /**
-     * 短平快标注：零信号因子且文本 < [QUICK_TEXT_MAX] 字符时返回标签
+     * 短平快标注：零信号因子且文本**有效长度**（与维度 1 同一口径：剥离
+     * 围栏 / @file / URL 后按 code point 计数）< [QUICK_TEXT_MAX] 时返回标签
      * （此时评分必然 0，选档为 LIGHT——标注只为理由可读性）；否则 null。
+     *
+     * 口径一致性：旧实现用原始 `text.length`（UTF-16 code unit）判定，
+     * 与维度 1 的有效长度口径分叉——一段带 URL 的短问句在长度维度按剥离后
+     * 计数、在短平快标注却按原文计数，同一「短」字两种解释。
      *
      * @param factorCount 选档器当前**全部**因子数（含错误史等引擎专有因子，
      *   口径与历史行为一致：有任何因子即不算短平快）。
      */
     fun quickLabel(text: String, factorCount: Int): String? =
-        if (factorCount == 0 && text.length < QUICK_TEXT_MAX) "短平快(<${QUICK_TEXT_MAX}字符)" else null
+        if (factorCount == 0 && effectiveTextLength(text) < QUICK_TEXT_MAX) "短平快(<${QUICK_TEXT_MAX}字符)" else null
 
     /**
      * 统一决策理由拼装：`因子1、因子2 → 评分 N → LEVEL（调整1；调整2）`。
@@ -170,22 +179,16 @@ object ThinkingSignalAnalyzer {
         MULTI_STEP_INDICATORS_ZH.firstOrNull { text.contains(it) }
             ?: MULTI_STEP_INDICATORS_EN.find(text)?.value
 
-    /** 强风险词检测：返回命中词（供 [TextSignalAnalysis.riskWord] 保底消费）。 */
-    internal fun strongRiskOf(text: String): String? {
-        val zh = STRONG_RISK_ZH.firstOrNull { text.contains(it) }
-        val en = STRONG_RISK_EN.find(text)?.value
-        val hit = zh ?: en ?: return null
-        // 否定窗口内的强风险同样抑制（计分与保底一并取消）。
-        return if (isNegatedAt(text, text.indexOf(hit))) null else hit
-    }
+    /**
+     * 强风险词检测：返回最早的非否定命中（供 [TextSignalAnalysis.riskWord]
+     * 保底消费）；全部命中落在否定窗口内 → null。
+     */
+    internal fun strongRiskOf(text: String): String? =
+        earliestUnnegatedHit(text, STRONG_RISK_ZH, STRONG_RISK_EN)
 
-    /** 弱风险词检测：+1 不保底；否定窗口内不命中。 */
-    internal fun weakRiskOf(text: String): String? {
-        val zh = WEAK_RISK_ZH.firstOrNull { text.contains(it) }
-        val en = WEAK_RISK_EN.find(text)?.value
-        val hit = zh ?: en ?: return null
-        return if (isNegatedAt(text, text.indexOf(hit))) null else hit
-    }
+    /** 弱风险词检测：+1 不保底；全部命中落在否定窗口内 → null。 */
+    internal fun weakRiskOf(text: String): String? =
+        earliestUnnegatedHit(text, WEAK_RISK_ZH, WEAK_RISK_EN)
 
     /** 语境风险词检测：动作动词 + 权限 搭配才命中；否定窗口内不命中。 */
     internal fun contextRiskOf(text: String): String? {
@@ -195,6 +198,39 @@ object ThinkingSignalAnalyzer {
             idx = text.indexOf(CONTEXT_RISK_WORD, idx + 1)
         }
         return null
+    }
+
+    /**
+     * 风险词统一判定：中英文候选词的**全部**出现位置都参与，取最早的非否定
+     * 命中；无命中或全部被否定 → null。
+     *
+     * 旧实现只看首个出现位置（`indexOf`）且有中文优先短路：
+     * - 「不要 rm -rf /a，改为 rm -rf /b」—— 首个命中被否定即整体抑制，
+     *   后文真正的破坏性指令漏检，风险保底 DEEP 失效；
+     * - 「无需格式化手机，当前一切正常，直接 wipe 它」—— 被否定的中文词
+     *   命中后直接返回 null，否定窗口之外的英文命中被短路遮住。
+     *
+     * [contextRiskOf] 早已逐出现位置扫描（它是单一词形 + 动词搭配判定），
+     * 本函数把同一纪律补齐到强 / 弱风险两个检测器。
+     */
+    private fun earliestUnnegatedHit(text: String, zhWords: List<String>, enRegex: Regex): String? {
+        var best: String? = null
+        var bestIndex = Int.MAX_VALUE
+        fun consider(index: Int, hit: String) {
+            if (index < bestIndex && !isNegatedAt(text, index)) {
+                best = hit
+                bestIndex = index
+            }
+        }
+        for (word in zhWords) {
+            var index = text.indexOf(word)
+            while (index >= 0) {
+                consider(index, word)
+                index = text.indexOf(word, index + 1)
+            }
+        }
+        for (match in enRegex.findAll(text)) consider(match.range.first, match.value)
+        return best
     }
 
     /**

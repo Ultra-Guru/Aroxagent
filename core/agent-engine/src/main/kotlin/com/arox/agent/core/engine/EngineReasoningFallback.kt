@@ -18,6 +18,24 @@ internal enum class EmptyTurnOutcome {
 }
 
 /**
+ * PLAN 阶段（计划生成 / 反思流）的 reasoning-only 兜底判定（与
+ * [finishEmptyTurn] 同族——同一根因在 PLAN 模式的残留通道）：部分思考型
+ * 模型把计划/反思整体写进 reasoning_content、正文一字不发，旧实现
+ * planResponse / reflection 恒空 → 计划解析退化为单步 fallback、反思丢失。
+ *
+ * @return 兜底文本（正文恒空且思考通道非空 → 返回 reasoning 并 warn 留痕）；
+ *   null = 正文非空或思考通道也空（后者走既有空响应重试路径），不兜底。
+ */
+internal fun reasoningOnlyPlanText(phase: String, content: String, reasoning: String): String? {
+    if (content.isNotBlank() || reasoning.isBlank()) return null
+    AppLogger.instance.warn(
+        LogCategory.LLM, "ApexAgentEngine",
+        "reasoning-only $phase：正文恒空，思考通道文本兜底（${reasoning.length} chars）"
+    )
+    return reasoning
+}
+
+/**
  * 终局空轮处理（自 [ApexAgentEngine] 迁出，God-file 预算拆分；同包扩展 +
  * internal 成员直调 —— 与 EngineAskUserFlow 同一模式）。
  *
@@ -36,40 +54,32 @@ internal enum class EmptyTurnOutcome {
  *    ResponseComplete 只收尾不建消息 —— 没有 chunk 就没有气泡），warn 留痕。
  *    答案会同时出现在思考卡与回答气泡里各一次 —— 重复是可接受的代价，
  *    远好于丢答案 + 假报错。
+ *    思考段**不在此处收口**：主循环进入本函数之前已按「本轮收到原生思考
+ *    内容」发过一次 ThinkingComplete（ApexAgentEngine BUILD 循环，reasoning
+ *    非空即发）——本函数旧实现再补发一次 = 同一思考段两次 Complete
+ *    （一次 Start 两次 Complete，违反思考链路配对契约），消费者把第二次
+ *    当成「无先导 Chunk 的完整思考」再建一张卡（CodeStreamSession），同一
+ *    段推理出现两次。
  * 2. reasoning 也为空 → 维持既有空响应退避重试（弱网抖动不立即报错，
  *    预算用尽才 FAILED —— 行为与迁出前逐字节一致）。
- */
-
-/**
- * PLAN 阶段（计划生成 / 反思流）的 reasoning-only 兜底判定（与
- * [finishEmptyTurn] 同族——同一根因在 PLAN 模式的残留通道）：部分思考型
- * 模型把计划/反思整体写进 reasoning_content、正文一字不发，旧实现
- * planResponse / reflection 恒空 → 计划解析退化为单步 fallback、反思丢失。
  *
- * @return 兜底文本（正文恒空且思考通道非空 → 返回 reasoning 并 warn 留痕）；
- *   null = 正文非空或思考通道也空（后者走既有空响应重试路径），不兜底。
+ * 「非空」口径与 [reasoningOnlyPlanText] 对齐为 **isNotBlank**：网关对
+ * 思考通道也可能只吐空白分片（换行 / 空格），`isNotEmpty` 会把「\n\n」
+ * 当成最终回答收尾——历史里落一条空白 Assistant 消息、UI 出一个空气泡，
+ * 而且不再重试；空白思考不是答案，应与真空响应同样走退避重试。
  */
-internal fun reasoningOnlyPlanText(phase: String, content: String, reasoning: String): String? {
-    if (content.isNotBlank() || reasoning.isBlank()) return null
-    AppLogger.instance.warn(
-        LogCategory.LLM, "ApexAgentEngine",
-        "reasoning-only $phase：正文恒空，思考通道文本兜底（${reasoning.length} chars）"
-    )
-    return reasoning
-}
-
 internal suspend fun ApexAgentEngine.finishEmptyTurn(
     reasoning: String,
     emit: suspend (AgentEvent) -> Unit
 ): EmptyTurnOutcome {
-    if (reasoning.isNotEmpty()) {
+    if (reasoning.isNotBlank()) {
         AppLogger.instance.warn(
             LogCategory.LLM, "ApexAgentEngine",
             "reasoning-only 响应：正文恒空，思考通道文本兜底为最终回答（${reasoning.length} chars）"
         )
         addMessage(LlmMessage.Assistant(reasoning))
-        // 思考链路契约：这段推理同时是最终回答 —— 思考卡先收口再出正文气泡。
-        emit(AgentEvent.ThinkingComplete(reasoning))
+        // 思考段已由主循环在进入本函数前收口（ThinkingComplete 恰一次）；
+        // 这里只补正文气泡：chunk 流先于 Complete（没有 chunk 就没有气泡）。
         emit(AgentEvent.ResponseChunk(reasoning))
         emit(AgentEvent.ResponseComplete(reasoning))
         return EmptyTurnOutcome.FINISHED

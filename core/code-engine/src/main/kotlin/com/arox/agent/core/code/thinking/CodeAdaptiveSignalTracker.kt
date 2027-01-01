@@ -47,8 +47,13 @@ package com.arox.agent.core.code.thinking
  * 纯 JVM 状态机、无 IO、无协程依赖（主线程读写，与 VM 事件归约同线程）。
  */
 class CodeAdaptiveSignalTracker(
-    /** 成败滑窗尺寸（观察器口径 3；构造可覆盖仅为可测性）。 */
-    private val windowSize: Int = DEFAULT_WINDOW_SIZE
+    /**
+     * 成败滑窗尺寸：默认直接取 [AdaptivePolicy.windowSize]（单一事实源——
+     * 升级观察器按 policy.windowSize 解读这里的失败计数，两边各有常量时
+     * 改一处即漂移；旧实现这里是独立的 DEFAULT_WINDOW_SIZE = 3）。
+     * 构造可覆盖仅为可测性。
+     */
+    private val windowSize: Int = AdaptivePolicy.DEFAULT.windowSize
 ) {
 
     /** 发送前预检输入（上一轮归档信号 + 任务指纹对比口径）。 */
@@ -173,9 +178,6 @@ class CodeAdaptiveSignalTracker(
     }
 
     companion object {
-        /** 与升级观察器的滑窗口径一致（[AdaptivePolicy.windowSize] 默认 3）。 */
-        const val DEFAULT_WINDOW_SIZE = 3
-
         /**
          * goal 归一化指纹（SPE-02 P0-2）：剥空白/大小写归一后的稳定 hash。
          *

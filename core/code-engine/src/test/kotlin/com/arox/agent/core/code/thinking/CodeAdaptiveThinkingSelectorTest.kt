@@ -59,7 +59,9 @@ class CodeAdaptiveThinkingSelectorTest {
         val d = selector.select(goal, 0, 0)
         // +3 超长 +2 多步 +2 命令 +3 风险 = 10 → MAXIMUM（>8 且 ≤11）
         assertEquals(CodeThinkingLevel.MAXIMUM, d.level)
-        assertTrue(d.reason.contains("风险词保底DEEP").not() || d.level >= CodeThinkingLevel.DEEP)
+        // 阈值结果已在 DEEP 之上：风险词保底是空操作，不得写进调整段
+        //（旧断言 `contains(...).not() || level >= DEEP` 恒真，测不出回归）。
+        assertTrue("已是 MAXIMUM 时不写风险保底：${d.reason}", !d.reason.contains("风险词保底DEEP"))
     }
 
     @Test
@@ -169,10 +171,12 @@ class CodeAdaptiveThinkingSelectorTest {
 
     @Test
     fun `error history escalation caps at ultracode`() {
-        // 评分已顶 ULTRACODE + 错误史：不再升（APEXCODE 不可达）
+        // 评分已顶 ULTRACODE + 错误史：不再升（APEXCODE 不可达），理由也不声称「升一档」
         val goal = ("v".repeat(1600) + " 先A然后B，git/npm/gradle 全跑，rm -rf 检查")
         val d = selector.select(goal, 0, 3)
         assertEquals(CodeThinkingLevel.ULTRACODE, d.level)
+        assertTrue("封顶时不得声称升一档：${d.reason}", !d.reason.contains("错误史升一档"))
+        assertTrue("计分因子照常记录：${d.reason}", d.reason.contains("上轮错误史(3次)+2"))
     }
 
     @Test
@@ -227,6 +231,9 @@ class CodeAdaptiveThinkingSelectorTest {
         ) ?: error("31 次调用 + 2 连败应触发深水区升级")
         assertEquals(CodeThinkingLevel.ULTRACODE, d.level)
         assertTrue(d.reason.contains("深水区升级"))
+        // 文案口径：滑窗尺寸与失败数同一句（旧文案「最近 3 次 工具 2 次失败」多一空格缺「调用」）
+        assertTrue("滑窗口径应写进理由：${d.reason}", d.reason.contains("最近 3 次工具调用 2 次失败"))
+        assertTrue("本轮调用数应写进理由：${d.reason}", d.reason.contains("本轮 31 次调用"))
     }
 
     @Test
