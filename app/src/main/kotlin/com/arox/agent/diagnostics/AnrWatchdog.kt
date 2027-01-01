@@ -143,12 +143,6 @@ class AnrWatchdog @Inject constructor(
         file
     }.getOrNull()
 
-    /** anr 目录文件（诊断页 / zip 集成用；最新在前）。 */
-    fun anrFiles(): List<File> = runCatching {
-        val dir = File(context.filesDir, ANR_DIR)
-        dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.name } ?: emptyList()
-    }.getOrDefault(emptyList())
-
     private companion object {
         const val CHECK_INTERVAL_MS = 2000L
         const val THRESHOLD_MS = 5000L

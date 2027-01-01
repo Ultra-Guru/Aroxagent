@@ -49,8 +49,6 @@
     <string name="settings_drawer_title">Settings</string>
     <string name="settings_drawer_subtitle">Browse categories, open a page</string>
     <string name="settings_open_drawer">Open settings menu</string>
-    <string name="settings_landing_title">Pick a settings page</string>
-    <string name="settings_landing_body">Open the drawer to browse categories — pick a page and it opens here</string>
     <string name="settings_no_profile_hint">No model profile yet — create one in Model · Setup first</string>
     <string name="settings_nav_cat_model">Model</string>
     <string name="settings_nav_cat_workspace">Workspace</string>

@@ -89,15 +89,6 @@ class UpdateChecker {
     }
 
     /**
-     * 按设备 ABI 选最合适的下载地址：arm64 机型出纯净包（~300MB），
-     * 其余出 universal（全 3 ABI）；清单缺字段时逐级回退到发布页。
-     */
-    fun preferredDownloadUrl(manifest: UpdateManifest): String? {
-        // v1.4.4 UX 审查：删除死赋值 download（`?:` 早返回后从未被读取）
-        return preferredAsset(manifest)?.url ?: manifest.releasePage
-    }
-
-    /**
      * 按设备 ABI 选资产对象（体积/SHA 供 UI 展示与下载后校验）。
      */
     fun preferredAsset(manifest: UpdateManifest): UpdateAsset? {

@@ -29,10 +29,6 @@ class SettingsNavPrefs(context: Context) {
         prefs.edit().putString(KEY_RECENT, next.joinToString(SEP)).apply()
     }
 
-    fun removeRecent(pageId: String) {
-        prefs.edit().putString(KEY_RECENT, recent().filterNot { it == pageId }.joinToString(SEP)).apply()
-    }
-
     // ── 收藏 ──
 
     fun favorites(): Set<String> =
@@ -45,13 +41,6 @@ class SettingsNavPrefs(context: Context) {
     }
 
     // ── 抽屉展开分组(多开,FR-202)──
-
-    fun expandedGroups(): Set<String> =
-        prefs.getStringSet(KEY_EXPANDED, emptySet())?.toSet() ?: emptySet()
-
-    fun setExpandedGroups(groups: Set<String>) {
-        prefs.edit().putStringSet(KEY_EXPANDED, groups).apply()
-    }
 
     // ── 新手必配(3 项置顶;用户点开对应页或手动移除后不再出现)──
 
@@ -66,7 +55,6 @@ class SettingsNavPrefs(context: Context) {
         private const val SEP = "\u0000"
         private const val KEY_RECENT = "recent_pages"
         private const val KEY_FAVORITES = "favorite_pages"
-        private const val KEY_EXPANDED = "expanded_groups"
         private const val KEY_SEEN = "onboarding_seen"
 
         /** LRU 上限(Spec 01 FR-207:最多 6)。 */

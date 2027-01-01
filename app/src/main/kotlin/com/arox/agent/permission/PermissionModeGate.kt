@@ -353,14 +353,6 @@ class PermissionModeGate(
     /** 会话授权记忆快照（调试 / 设置界面展示用）。 */
     fun sessionAllowedSnapshot(): Map<String, Long> = sessionAllowed.toMap()
 
-    /** 模式短名（授权对话框文案用，中文）。 */
-    private fun modeLabel(mode: PermissionMode): String = when (mode) {
-        PermissionMode.BYPASS -> "全自动（BYPASS）"
-        PermissionMode.DEFAULT -> "默认（DEFAULT）"
-        PermissionMode.ACCEPT_EDITS -> "接受编辑（ACCEPT_EDITS）"
-        PermissionMode.PLAN -> "只读规划（PLAN）"
-    }
-
     private companion object {
         /** 授权询问超时：对齐 RiskAwareToolGate 的 5 分钟。 */
         const val ASK_TIMEOUT_MS = 5 * 60 * 1000L

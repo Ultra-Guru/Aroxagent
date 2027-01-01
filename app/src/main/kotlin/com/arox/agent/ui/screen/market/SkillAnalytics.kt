@@ -149,15 +149,6 @@ class SkillAnalytics(
     }
 
     /**
-     * 解析技能清单文本为 [SkillManifest]（不写入磁盘）。
-     * 失败返回 null。供详情对话框展示 manifest 详情使用。
-     */
-    fun parseManifest(content: String): SkillManifest? = runCatching {
-        kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-            .decodeFromString(SkillManifest.serializer(), content)
-    }.getOrNull()
-
-    /**
      * 读取已安装技能的 manifest 原文（用于详情页展示完整 manifest）。
      */
     suspend fun readInstalledManifest(

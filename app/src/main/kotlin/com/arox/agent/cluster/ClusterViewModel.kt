@@ -170,15 +170,6 @@ class ClusterViewModel @Inject constructor(
         }
     }
 
-    /** ticker：full / action / off（UI 内部命令直通口） */
-    fun setTickerMode(mode: String) {
-        val rt = runtime ?: return
-        viewModelScope.launch {
-            rt.uiCommand(ClusterToolIds.SET_TICKER, """{"tickerMode":"$mode"}""")
-            refreshSnapshot()
-        }
-    }
-
     private suspend fun onEscalation(request: CognitionEscalationRequest): CognitionEscalationOutcome {
         val deferred = CompletableDeferred<String>()
         pendingAnswer = deferred
