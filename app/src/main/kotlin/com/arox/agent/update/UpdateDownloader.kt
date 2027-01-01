@@ -108,7 +108,7 @@ class UpdateDownloader(private val context: Context) {
      *
      * 增量更新引擎的轮询终点判定：PAUSED 不算失败 —— DownloadManager 在
      * 网络抖动时自动暂停/恢复，等它自己翻身即可。未知/丢失 ID 返回 0
-     * （调用方按运行中处理，由外层超时与取消兜底）。
+     * （[DownloadAwaiter] 连续查不到即判记录丢失，不再无限等）。
      */
     fun statusOf(id: Long): Int {
         val dm = downloadManager ?: return DownloadManager.STATUS_FAILED
@@ -122,6 +122,19 @@ class UpdateDownloader(private val context: Context) {
         }
         return 0
     }
+
+    /**
+     * 轮询到下载终态（增量 / 热更引擎共用）。终点判定在 [DownloadAwaiter]：
+     * DownloadManager 报失败、记录丢失、或 [stallTimeoutMs] 内字节数无变化，
+     * 都以 [DownloadAwaiter.Outcome.Failed] 返回（detail 带下载 id 与原因），
+     * 由各引擎映射成自己的失败态；协程取消原样上抛。
+     */
+    internal suspend fun awaitCompletion(
+        id: Long,
+        stallTimeoutMs: Long = DownloadAwaiter.DEFAULT_STALL_TIMEOUT_MS,
+        onTick: (percent: Int, bytes: Long) -> Unit
+    ): DownloadAwaiter.Outcome =
+        DownloadAwaiter(statusOf = ::statusOf, progressOf = ::progress).await(id, stallTimeoutMs, onTick)
 
     /** 下载完成后的本地文件（公共 Download/ApexAgent/ 下）。 */
     fun localFile(fileName: String): File = File(

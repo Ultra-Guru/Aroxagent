@@ -4,11 +4,10 @@ import android.os.StatFs
 import com.arox.agent.core.logging.AppLogger
 import com.arox.agent.core.logging.LogCategory
 import com.arox.agent.core.tools.skill.SafeZipExtractor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -186,8 +185,13 @@ class HotUpdateEngine(
                     )
                     return
                 }
-                awaitDownload(enqueued.id) { percent, bytes ->
+                // 终点判定在 DownloadAwaiter：DownloadManager 报失败 / 记录丢失 / 停滞超时
+                // 都落到下方 catch 报 Failed（旧轮询在这些场景永不返回，isRunning 永久占用）
+                when (val outcome = downloader.awaitCompletion(enqueued.id) { percent, bytes ->
                     listener.onStateChanged(State.Downloading(percent, bytes))
+                }) {
+                    is DownloadAwaiter.Outcome.Failed -> throw IllegalStateException(outcome.detail)
+                    else -> Unit
                 }
             }
             if (!downloader.verifySha256(localFile, hot.sha256)) {
@@ -279,6 +283,10 @@ class HotUpdateEngine(
                     skillsApplied
                 )
             )
+        } catch (e: CancellationException) {
+            // 取消不是失败：流水线被 cancel 时让协程正常终结（状态由调用方重置）——
+            // 旧实现在这里把取消折叠成 Failed(DOWNLOAD)，还吞掉了取消本身。
+            throw e
         } catch (e: Exception) {
             AppLogger.instance.warn(
                 LogCategory.SYSTEM, "HotUpdateEngine",
@@ -289,23 +297,6 @@ class HotUpdateEngine(
             )
         } finally {
             staging?.let { runCatching { it.deleteRecursively() } }
-        }
-    }
-
-    /** 轮询指定下载直至成功/失败（协程取消即止；与 PatchUpdateEngine 同语义）。 */
-    private suspend fun awaitDownload(
-        id: Long,
-        onTick: (percent: Int, bytes: Long) -> Unit
-    ) {
-        while (currentCoroutineContext().isActive) {
-            val status = downloader.statusOf(id)
-            if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) return
-            if (status == android.app.DownloadManager.STATUS_FAILED) {
-                throw IllegalStateException("download id=$id failed")
-            }
-            val (percent, bytes) = downloader.progress(id)
-            onTick(percent, bytes)
-            delay(POLL_INTERVAL_MS)
         }
     }
 
@@ -343,7 +334,6 @@ class HotUpdateEngine(
     }.getOrDefault(false)
 
     private companion object {
-        const val POLL_INTERVAL_MS = 600L
 
         /** 用户确认超时：超时按取消处理（防「页面无人应答挂死流水线」）。 */
         const val CONFIRM_TIMEOUT_MS = 10L * 60 * 1000

@@ -1,6 +1,5 @@
 package com.arox.agent.update
 
-import android.app.DownloadManager
 import android.content.Context
 import android.os.StatFs
 import com.arox.agent.core.logging.AppLogger
@@ -9,8 +8,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -234,10 +231,16 @@ class PatchUpdateEngine(
                     )
                     return
                 }
-                awaitDownload(enqueued.id) { percent, bytes ->
+                // 终点判定在 DownloadAwaiter：DownloadManager 报失败 / 记录丢失 / 停滞超时
+                // 都映射成 DOWNLOAD 失败（旧轮询在这些场景永不返回，isRunning 永久占用）
+                when (val outcome = downloader.awaitCompletion(enqueued.id) { percent, bytes ->
                     listener.onStateChanged(
                         State.Downloading(number, chain.steps.size, percent, bytes)
                     )
+                }) {
+                    is DownloadAwaiter.Outcome.Failed ->
+                        throw FlowException(FailKind.DOWNLOAD, outcome.detail)
+                    else -> Unit
                 }
                 val file = downloader.localFile(fileName)
                 // #859 体积门（落盘后复检）：清单缺 sizeBytes 或体积谎报时，
@@ -355,24 +358,6 @@ class PatchUpdateEngine(
         }
     }
 
-    /** 轮询指定下载直至成功/失败（协程取消即止；PAUSED 等待自动恢复）。 */
-    private suspend fun awaitDownload(
-        id: Long,
-        onTick: (percent: Int, bytes: Long) -> Unit
-    ) {
-        while (currentCoroutineContext().isActive) {
-            val status = downloader.statusOf(id)
-            if (status == DownloadManager.STATUS_SUCCESSFUL) return
-            if (status == DownloadManager.STATUS_FAILED) {
-                // 独立异常类型：下载中断 ≠ 解码失败，UI 文案需分开本地化
-                throw FlowException(FailKind.DOWNLOAD, "download id=$id failed")
-            }
-            val (percent, bytes) = downloader.progress(id)
-            onTick(percent, bytes)
-            delay(POLL_INTERVAL_MS)
-        }
-    }
-
     /** 最终合成 APK 的落点名（FileProvider 可授权安装）。 */
     private fun finalApkFile(manifest: UpdateManifest): File =
         File(workDir, "ApexAgent-v${manifest.versionName}-patched.apk")
@@ -431,7 +416,6 @@ class PatchUpdateEngine(
     }
 
     private companion object {
-        const val POLL_INTERVAL_MS = 600L
     }
 
     /** 流水线内部异常 —— 携带失败类别直达 catch 分型（不混入解码异常）。 */
