@@ -270,6 +270,31 @@ class ProotCommandSpawnerTest {
         assertEquals(rootfsDir.absolutePath, route!!.rootfs.absolutePath)
     }
 
+    // ── ③b askpass 签发门禁（凭据暴露面）────────────────────────────
+
+    @Test
+    fun `非 git 命令不签发 askpass 脚本也不读取 token`() {
+        val rootfs = tmp.newFolder("askpass-rootfs")
+        var tokenReads = 0
+        val provider: () -> String? = { tokenReads++; "ghp_abc123" }
+        assertNull(ProotCommandSpawner.issueAskPassFor("ls -la", rootfs, provider))
+        assertNull(ProotCommandSpawner.issueAskPassFor("npm install", rootfs, provider))
+        assertNull(ProotCommandSpawner.issueAskPassFor("python3 main.py", rootfs, provider))
+        assertEquals("非 git/gh 命令不得读取 token", 0, tokenReads)
+        assertFalse("guest tmp 不得留下含 PAT 的脚本", rootfs.resolve("tmp").exists())
+    }
+
+    @Test
+    fun `git 命令签发 askpass 脚本且未连接时零签发`() {
+        val rootfs = tmp.newFolder("askpass-rootfs")
+        val issued = ProotCommandSpawner.issueAskPassFor("git pull", rootfs) { "ghp_abc123" }
+        assertNotNull("git 首词应签发", issued)
+        assertTrue(rootfs.resolve("tmp").listFiles()!!.single().name.startsWith("guru-askpass-"))
+        issued!!.dispose()
+        assertNull("未连接 GitHub → 零签发", ProotCommandSpawner.issueAskPassFor("git pull", rootfs) { null })
+        assertNull("无供应器 → 零签发", ProotCommandSpawner.issueAskPassFor("/usr/bin/gh pr list", rootfs, null))
+    }
+
     // ── ④ 请求 env 键/值双守卫（TM6，与值的诚实过滤语义对齐）─────────
 
     @Test

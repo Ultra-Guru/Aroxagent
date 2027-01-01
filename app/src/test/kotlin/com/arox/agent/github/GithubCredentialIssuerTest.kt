@@ -5,7 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
+import java.io.File
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
@@ -19,16 +21,56 @@ class GithubCredentialIssuerTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    /** 在真实 POSIX sh 里执行签发出的脚本（CI runner 是 ubuntu；无 sh 的机器跳过）。 */
+    private fun runAskPass(rootfs: File, prompt: String): Pair<String, Int> {
+        assumeTrue("需要 POSIX sh 执行 askpass 脚本", File("/bin/sh").exists())
+        GithubCredentialIssuer.issue(rootfs, "ghp_abc123") ?: error("应签发成功")
+        val script = rootfs.resolve("tmp").listFiles()!!.maxByOrNull { it.lastModified() }!!
+        val proc = ProcessBuilder("sh", script.absolutePath, prompt).redirectErrorStream(true).start()
+        val out = proc.inputStream.bufferedReader().readText().trim()
+        return out to proc.waitFor()
+    }
+
     @Test
-    fun `签发的脚本只应答 githubcom 提示`() {
+    fun `脚本只应答 host 精确为 githubcom 的提示`() {
+        val rootfs = tmp.newFolder("rootfs")
+        assertEquals("guru" to 0, runAskPass(rootfs, "Username for 'https://github.com/org/repo': "))
+        assertEquals("ghp_abc123" to 0, runAskPass(rootfs, "Password for 'https://guru@github.com/org/repo': "))
+        assertEquals("guru" to 0, runAskPass(rootfs, "Username for 'https://github.com:443/org/repo': "))
+        assertEquals("ghp_abc123" to 0, runAskPass(rootfs, "Password for 'https://github.com:443/org/repo': "))
+        assertEquals("guru" to 0, runAskPass(rootfs, "Username for 'https://GITHUB.COM/org/repo': "))
+    }
+
+    @Test
+    fun `提示串只是包含 githubcom 的恶意 URL 拿不到凭据`() {
+        // 旧实现是子串通配 `Password*github.com*`：路径或 userinfo 里带
+        // github.com 的 URL 同样命中，PAT 被交给另一台主机。
+        val rootfs = tmp.newFolder("rootfs")
+        listOf(
+            "Password for 'https://evil.example/github.com/x': ",
+            "Password for 'https://evil.example/?next=github.com': ",
+            "Password for 'https://github.com.evil.example/x': ",
+            "Password for 'https://github.com@evil.example/x': ",
+            "Username for 'https://github.com@evil.example/x': ",
+            "Password for 'git@github.com:org/repo': ",
+            "Password: ",
+            "Enter passphrase for key '/root/.ssh/id_rsa': "
+        ).forEach { prompt ->
+            val (out, code) = runAskPass(rootfs, prompt)
+            assertTrue("提示「$prompt」不应得到凭据（输出=$out）", out.isEmpty())
+            assertTrue("提示「$prompt」必须退出非零", code != 0)
+        }
+    }
+
+    @Test
+    fun `脚本内容安全`() {
         val rootfs = tmp.newFolder("rootfs")
         GithubCredentialIssuer.issue(rootfs, "ghp_abc123") ?: error("应签发成功")
         val content = tmp.root.resolve("rootfs/tmp").listFiles()!!.single().readText()
-        assertTrue(content.contains("Username*github.com*"))
-        assertTrue(content.contains("Password*github.com*"))
         assertTrue(content.contains("'ghp_abc123'"))
-        // 非 github.com 的提示必须退出非零（凭据只流向 github.com）
-        assertTrue(content.contains("*) exit 1 ;;"))
+        assertTrue("host 必须精确比对", content.contains("= \"github.com\" ] || exit 1"))
+        assertFalse("旧的子串通配必须消失", content.contains("Username*github.com*"))
+        assertFalse(content.contains("Password*github.com*"))
     }
 
     @Test
