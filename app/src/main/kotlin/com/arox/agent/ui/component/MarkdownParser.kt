@@ -157,6 +157,14 @@ fun parseMarkdown(input: String): List<MarkdownNode> {
         }
         if (para.isNotEmpty()) {
             nodes.add(MarkdownNode.Paragraph(parseInline(para.joinToString(" "))))
+        } else {
+            // 行以 # / ![ / <video 开头却不是任何已识别的结构："#### x"（H4，第 4 个 #
+            // 后才有空白）、"#tag"、带前导空格的 "# x"、单独一个 "#"、非末行未闭合的
+            // "![alt](url" / "<video src=…"。旧实现在这里段落循环立即退出且 para 为空、
+            // i 不前进，外层 while 对同一行无限重跑——MarkdownText 在 Default 调度器上
+            // 不可取消地占死一个线程，整条消息渲染为空。按普通文本入段并前进。
+            nodes.add(MarkdownNode.Paragraph(parseInline(line)))
+            i++
         }
     }
 
