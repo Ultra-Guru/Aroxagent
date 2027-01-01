@@ -172,7 +172,7 @@ class VaultSaveTool(
  * 三通道：
  * - clipboard：Android ClipboardManager（提示用户已复制，可手动粘贴）；
  * - terminal：TerminalRuntime.write（kind=RAW，可选补换行），返回字节数；
- * - http：OkHttp 携密钥请求（Bearer/token/raw 三种凭据方案），
+ * - http：OkHttp 携密钥请求（Bearer/token/raw 三种凭据方案；POST/PUT/PATCH 无体发空体），
  *   响应体先经 SecretRedactor 脱敏再截断 4000 字符返回（防服务端回显）。
  */
 class VaultPasteTool(
@@ -196,7 +196,7 @@ class VaultPasteTool(
             "method":{"type":"string","enum":["GET","POST","PUT","DELETE","PATCH"],"default":"GET"},
             "header":{"type":"string","default":"Authorization","description":"Header name for the credential (http mode)"},
             "scheme":{"type":"string","enum":["bearer","token","raw"],"default":"bearer","description":"Credential scheme: bearer → 'Bearer <secret>', token → 'token <secret>', raw → '<secret>'"},
-            "body":{"type":"string","description":"Optional request body (http mode, sent as application/json)"},
+            "body":{"type":"string","description":"Optional request body for non-GET methods (sent as application/json); POST/PUT/PATCH without it send an empty body; GET with a body is rejected"},
             "extra_headers":{"type":"object","description":"Optional extra headers as a JSON object (values must not contain secrets)"}
         },"required":["label","to"]}
     """.trimIndent()
@@ -277,7 +277,7 @@ class VaultPasteTool(
             return "Error: 'method' must be one of GET/POST/PUT/DELETE/PATCH (got '$method')."
         }
         val headerName = json.stringOf("header")?.trim().orEmpty().ifBlank { "Authorization" }
-        val scheme = json.stringOf("scheme")?.lowercase()?.trim() ?: "bearer"
+        val scheme = json.stringOf("scheme")?.lowercase()?.trim()?.ifBlank { "bearer" } ?: "bearer"
         val headerValue = when (scheme) {
             "bearer" -> "Bearer ${entry.secret}"
             "token" -> "token ${entry.secret}"
@@ -285,6 +285,11 @@ class VaultPasteTool(
             else -> return "Error: 'scheme' must be bearer | token | raw (got '$scheme')."
         }
         val body = json.stringOf("body")
+        if (method == "GET" && !body.isNullOrEmpty()) {
+            // HTTP 语义不允许 GET 带体（OkHttp 也拒绝），旧实现只能静默丢弃调用方的
+            // body 并照常发出请求——明确报错而不是假装送达。
+            return "Error: 'body' is not allowed with method GET (got ${body.toByteArray(Charsets.UTF_8).size} bytes); use POST/PUT/PATCH."
+        }
         val extraHeaders = (json["extra_headers"] as? JsonObject)?.let { obj ->
             obj.entries.mapNotNull { (k, v) ->
                 (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
@@ -298,10 +303,15 @@ class VaultPasteTool(
                     .header(headerName, headerValue)
                     .header("User-Agent", "ApexAgent/1.0")
                 extraHeaders.forEach { (k, v) -> builder.header(k, v) }
-                if (method != "GET" && body != null) {
-                    builder.method(method, body.toRequestBody("application/json".toMediaType()))
-                } else {
-                    builder.method(method, null)
+                val requestBody = body?.toRequestBody("application/json".toMediaType())
+                // POST/PUT/PATCH 无 body 是合法 HTTP（触发式接口 / 空体提交）；OkHttp 对这三种
+                // 方法要求 RequestBody 非空——`method(method, null)` 抛 IllegalArgumentException
+                // "method POST must have a request body"（旧实现对无体 POST/PUT/PATCH 必败）。
+                when {
+                    requestBody != null -> builder.method(method, requestBody)
+                    method == "POST" || method == "PUT" || method == "PATCH" ->
+                        builder.method(method, ByteArray(0).toRequestBody(null))
+                    else -> builder.method(method, null)
                 }
                 httpClient.newCall(builder.build()).execute().use { response ->
                     Triple(response.code, response.body?.string().orEmpty(), response.header("Content-Type") ?: "")
