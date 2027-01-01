@@ -47,7 +47,7 @@
 | | `DevicePreflight.kt` + `DiffParsers.kt` | 只读探针 → diff（跨版本解析允许缺失，parseIncomplete 如实标注） |
 | | `DeviceOpsExecutor.kt` | **唯一写执行点**（12 步编排） |
 | | `PackageOpsRunner.kt` / `FileOpsRunner.kt` | 包族（IS_SELF 双保险）/ 文件族（软删 / 备份 / undo） |
-| | `DevicePathPolicy.kt` + `DeviceTrash.kt` | 路径白名单 / 回收区（manifest.json + undo_token） |
+| | `DevicePathPolicy.kt` + `DeviceTrash.kt` | 路径白名单 / 回收区（保留名清单 .dcp-manifest.json + undo_token） |
 | | `DeviceTokenSigner.kt` | HMAC-SHA256（密钥持久化 app 私有目录） |
 | | `ToolAuditLogger.kt`（扩展） | Event/AuditEntry 尾部追加 11 个可选字段（旧 jsonl 照常解析） |
 | app `di/` | `DeviceControlModule.kt` + `ToolModuleDeviceControlRegistration.kt` | Hilt 装配（零构造期快照：flag / 模式 / 规则每次调用实时读取） |
@@ -77,8 +77,10 @@
   （`GUARD_REJECTED`），不可被 BYPASS 覆盖；`PackageOpsRunner` 再做一次
   防御性 IS_SELF 检查（双保险，不依赖 dumpsys 解析结论）；
 - **I4** `file.delete` 默认软删（`mv` 到 `/data/local/tmp/.dcp-trash/<auditId>/`
-  + manifest.json），返回 `undo_token`；`purge=purge` 才硬删（走 manifest 的
-  `purgeArgv`，按不可逆档走 token + Ask 双确认）；
+  + 保留名清单 `.dcp-manifest.json`；与保留名同名的文件 fail-closed，旧
+  `manifest.json` 记录仍可撤销），返回 `undo_token`——只在清单落盘后签发；
+  `purge=purge` 才硬删（走 manifest 的 `purgeArgv`，按不可逆档走 token + Ask
+  双确认）；`file.write` 写前备份用设备端 `cp`（备份成功才签发 `undo_token`）；
 - **I5** 所有输出有界（首 N + 尾 M，`truncated=true` 如实标注）；
 - **I6** 拿不到权限**只诚实报出**：`DEVICE_PERMISSION_REQUIRED` + 当前档位 +
   开通步骤，绝不降级本地 shell 冒充成功（沿用 `ShizukuCommandExecutor` 纪律）。

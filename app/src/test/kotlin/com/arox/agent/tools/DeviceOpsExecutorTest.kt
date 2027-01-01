@@ -15,6 +15,7 @@ import com.arox.agent.platform.privilege.shizuku.DeviceExecRequest
 import com.arox.agent.platform.privilege.shizuku.DeviceExecResult
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -295,6 +296,131 @@ class DeviceOpsExecutorTest {
         assertEquals("dcp-fixed01", r.undoToken)
         // 软删 argv：mv 到回收区（不经 sh -c）。
         assertTrue(channel.argv.any { it.firstOrNull() == "mv" && it.contains("/data/local/tmp/.dcp-trash/dcp-fixed01/a.txt") })
+    }
+
+    /** 按 argv[0] 应答的通道 fake（answer 返回 null 的命令一律成功、空输出）。 */
+    private fun scriptedChannel(answer: (List<String>) -> DeviceExecResult?) =
+        RecordingChannel().apply {
+            result = { argv -> answer(argv) ?: DeviceExecResult(ok = true, stdout = "", exitCode = 0) }
+        }
+
+    /** stat 成功 = 文件存在（file.write 写前备份只对已存在的文件做）。 */
+    private fun statExists(path: String): DeviceExecResult =
+        DeviceExecResult(ok = true, stdout = "$path|100|1700000000", exitCode = 0)
+
+    @Test
+    fun `软删与清单保留名同名的文件 failclosed 且普通文件名不再被清单占用`() = runTest {
+        // stat 探针失败 = exists=false（软删 verify 语义）；其余命令成功。
+        val channel = scriptedChannel { argv ->
+            when (argv.firstOrNull()) {
+                "stat" -> DeviceExecResult(ok = false, stdout = "", exitCode = 1)
+                else -> null
+            }
+        }
+        val ex = executor(channel = channel)
+        // ① 与清单保留名同名的文件：旧实现 mv 进回收区后 tee 清单（manifest.json）会把它
+        // 覆盖掉——结果仍报 ok + undo_token，undo 还原回来的是清单文本。现在 fail-closed。
+        val clash = ex.execute(
+            "file.delete", mapOf("path" to "/sdcard/.dcp-manifest.json"), dryRun = false, token = null
+        )
+        assertEquals(false, clash.ok)
+        assertEquals("MOVE_FAILED", clash.error)
+        assertTrue("冲突文件不得被 mv", channel.argv.none { it.firstOrNull() == "mv" })
+        // ② 叫 manifest.json 的普通文件（旧清单名）：软删正常，清单写保留名、不再占用它。
+        channel.argv.clear()
+        val r = ex.execute("file.delete", mapOf("path" to "/sdcard/manifest.json"), dryRun = false, token = null)
+        assertEquals(true, r.ok)
+        assertEquals("dcp-fixed01", r.undoToken)
+        assertTrue(
+            "用户文件照常 mv 进回收区",
+            channel.argv.any { it.firstOrNull() == "mv" && it.last().endsWith("/manifest.json") }
+        )
+        val tee = channel.argv.single { it.firstOrNull() == "tee" }
+        assertEquals("/data/local/tmp/.dcp-trash/dcp-fixed01/.dcp-manifest.json", tee[1])
+    }
+
+    @Test
+    fun `filewrite 写前备份走设备端 cp 且成功时返回 undotoken`() = runTest {
+        val channel = scriptedChannel { argv ->
+            when (argv.firstOrNull()) {
+                "stat" -> statExists(argv.last())
+                else -> null
+            }
+        }
+        val ex = executor(channel = channel)
+        val r = ex.execute(
+            "file.write", mapOf("path" to "/sdcard/a.txt", "content" to "new"), dryRun = false, token = null
+        )
+        assertEquals(true, r.ok)
+        // 旧实现：备份经 cat 采集（>1 MiB 首尾截断、二进制失真）再 tee；undoToken 与备份成败无关。
+        val copy = channel.argv.single { it.firstOrNull() == "cp" }
+        assertEquals(listOf("/sdcard/a.txt", "/data/local/tmp/.dcp-trash/dcp-fixed01/a.txt"), copy.drop(1))
+        assertTrue("备份不得再经有界文本采集通道", channel.argv.none { it.firstOrNull() == "cat" })
+        assertEquals("dcp-fixed01", r.undoToken)
+    }
+
+    @Test
+    fun `filewrite 备份失败时如实标注且不宣称 undo 可用`() = runTest {
+        val channel = scriptedChannel { argv ->
+            when (argv.firstOrNull()) {
+                "stat" -> statExists(argv.last())
+                "cp" -> DeviceExecResult(ok = false, error = "EXEC_FAILED", exitCode = 1)
+                else -> null
+            }
+        }
+        val ex = executor(channel = channel)
+        val r = ex.execute(
+            "file.write", mapOf("path" to "/sdcard/a.txt", "content" to "new"), dryRun = false, token = null
+        )
+        assertEquals("写入本身照常进行", true, r.ok)
+        assertNull("备份失败不得宣称 undo 可用", r.undoToken)
+        assertTrue("备份失败必须可见：${r.suggestion}", r.suggestion.orEmpty().contains("备份失败"))
+    }
+
+    @Test
+    fun `fileundo 成功后不再把已消费的 undotoken 再报一次`() = runTest {
+        val channel = scriptedChannel { argv ->
+            when (argv.firstOrNull()) {
+                "cat" -> DeviceExecResult(
+                    ok = true, exitCode = 0,
+                    stdout = """{"auditId":"dcp-fixed01","originalPath":"/sdcard/a.txt","basename":"a.txt","trashedAtMillis":1}"""
+                )
+                "stat" -> statExists(argv.last())
+                else -> null
+            }
+        }
+        val ex = executor(channel = channel)
+        val r = ex.execute("file.undo", mapOf("undo_token" to "dcp-fixed01"), dryRun = false, token = null)
+        assertEquals(true, r.ok)
+        assertTrue(
+            channel.argv.any { it.firstOrNull() == "mv" && it.contains("/data/local/tmp/.dcp-trash/dcp-fixed01/a.txt") }
+        )
+        // 旧实现：resolved["auditId"] 只要 exit.ok 就当 undo_token 再报一次（已消费的令牌）。
+        assertNull("已消费的 undo_token 不得再报一次", r.undoToken)
+    }
+
+    @Test
+    fun `旧清单名的回收区记录仍可撤销`() = runTest {
+        // 保留名引入前已进回收区的记录：cat 保留名失败 → 回退读 manifest.json。
+        val channel = scriptedChannel { argv ->
+            when {
+                argv.firstOrNull() == "cat" && argv[1].endsWith("/.dcp-manifest.json") ->
+                    DeviceExecResult(ok = false, stdout = "", exitCode = 1)
+                argv.firstOrNull() == "cat" -> DeviceExecResult(
+                    ok = true, exitCode = 0,
+                    stdout = """{"auditId":"dcp-fixed01","originalPath":"/sdcard/old.txt","basename":"old.txt","trashedAtMillis":1}"""
+                )
+                else -> null
+            }
+        }
+        val trash = DeviceTrash(channel)
+        val entry = trash.resolveToken("dcp-fixed01")
+        assertEquals("/sdcard/old.txt", entry?.originalPath)
+        assertEquals(
+            "先读保留名、失败再读旧名",
+            listOf("/data/local/tmp/.dcp-trash/dcp-fixed01/.dcp-manifest.json", "/data/local/tmp/.dcp-trash/dcp-fixed01/manifest.json"),
+            channel.argv.filter { it.firstOrNull() == "cat" }.map { it[1] }
+        )
     }
 
     @Test
