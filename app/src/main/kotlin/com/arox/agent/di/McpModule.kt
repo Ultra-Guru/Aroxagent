@@ -32,6 +32,7 @@ import com.arox.agent.platform.terminal.proot.PRootHostEnvironment
 import com.arox.agent.search.mcp.BuiltinSearchMcpBootstrap
 import com.arox.agent.search.mcp.BuiltinSearchMcpServer
 import com.arox.agent.search.mcp.BuiltinSearchMcpTransport
+import com.arox.agent.tools.ProotCommandSpawner
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -121,20 +122,21 @@ object McpModule {
             // v0.2 #149：PRoot 沙箱 STDIO launcher —— runInSandbox=true 的
             // STDIO 服务器在 Ubuntu rootfs 内启动（npx -y @modelcontextprotocol/
             // server-x 这类真实 MCP 服务器；沙箱内 apt install nodejs npm 后可用）。
-            // rootfs 就绪门禁走 RootfsInstallLayout 的 current 标记文件；
+            // rootfs 就绪门禁与 launcher 的 resolveActiveRootfs 同语义
+            // （ProotCommandSpawner.isRootfsResolvable：标记可解析或裸布局）；
             // 未安装时 launch 抛引导性错误（提示先 TerminalUbuntuEnsure）。
             sandboxProcessLauncher = ProotMcpProcessLauncher(
                 hostEnv = hostEnvironment.hostEnv(),
                 libprootPath = hostEnvironment.prootBinary.absolutePath,
                 rootfsDir = rootfsBaseDir,
-                isRootfsReady = { File(rootfsBaseDir, "current").exists() },
+                isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
                 // T92：argv 能力门（--kill-on-exit/-- 按探针实测拼接，
                 // 与终端会话/apt 同款版本自适应 —— 此前硬编码是最后一个残留点）
                 capabilities = capabilitySource::invoke
             ),
-            // #205 沙箱就绪探针：与 launcher 门禁同源（current 标记文件）——
+            // #205 沙箱就绪探针：与 launcher 门禁同源（isRootfsResolvable）——
             // ENV_CHECK 事件里如实呈现 rootfs 状态，未装好在拉进程前就可见。
-            sandboxReadinessProbe = { File(rootfsBaseDir, "current").exists() },
+            sandboxReadinessProbe = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
             // 单台 MCP 服务器枚举失败不再静默（HookRegistry 的 errorLog 回调同款
             // 模式）：core 无 logging 依赖，经回调外送到 AppLogger 留痕。
             errorLog = { message ->

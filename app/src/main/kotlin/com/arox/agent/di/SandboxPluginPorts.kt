@@ -4,7 +4,7 @@ import android.content.Context
 import com.arox.agent.core.tools.extension.NodeInstallPort
 import com.arox.agent.core.tools.pluginhost.claude.ClaudeHookPort
 import com.arox.agent.core.tools.pluginhost.worker.WorkerProcessPort
-import com.arox.agent.platform.terminal.proot.PRootArgvCapabilities
+import com.arox.agent.platform.terminal.proot.PRootCapabilitySource
 import com.arox.agent.platform.terminal.proot.PRootHostEnvironment
 import com.arox.agent.tools.ProotCommandSpawner
 import com.arox.agent.tools.PrivilegedCommandSpawner
@@ -22,12 +22,12 @@ import kotlinx.coroutines.withContext
  * ⚠️ 待设备验证（spec §16.5）：CI 验证编译 + JVM E2E（LocalProcessWorkerPort）；
  * 沙箱长驻进程的实机行为（rootfs 就绪度 / bind 映射 / ARM64 node 兼容）
  * 需真机回归 —— 文档矩阵如实标注，不冒充已验证。
+ *
+ * spawner 由 DI 接线（[buildSpawner]）：rootfs 基目录 / 宿主环境 / 能力源全部注入。
  */
 class SandboxWorkerProcessPort(
-    context: Context
+    private val spawner: ProotCommandSpawner
 ) : WorkerProcessPort {
-
-    private val spawner: ProotCommandSpawner = buildSpawner(context)
 
     override fun spawn(spec: WorkerProcessPort.SpawnSpec): Result<Process> =
         spawner.spawnLongLived(
@@ -48,10 +48,8 @@ class SandboxWorkerProcessPort(
  * CLAUDE_PLUGIN_ROOT 注入 guest 视角路径（插件目录同路径 bind）。
  */
 class SandboxClaudeHookPort(
-    context: Context
+    private val spawner: ProotCommandSpawner
 ) : ClaudeHookPort {
-
-    private val spawner: ProotCommandSpawner = buildSpawner(context)
 
     override suspend fun exec(
         command: String,
@@ -97,17 +95,27 @@ class SandboxClaudeHookPort(
         fold({ Result.success(transform(it)) }, { Result.failure(it) })
 }
 
-/** ProotCommandSpawner 的 Plugin Host 接线（与 ExtensionModule 同款参数）。 */
-internal fun buildSpawner(context: Context): ProotCommandSpawner = ProotCommandSpawner(
-    hostEnvironment = PRootHostEnvironment(
-        nativeLibraryDir = context.applicationInfo.nativeLibraryDir,
-        baseDir = context.filesDir,
-        cacheDir = context.cacheDir
-    ),
-    rootfsDir = File(context.filesDir, "linux/rootfs"),
-    isRootfsReady = { File(context.filesDir, "linux/rootfs/current").exists() },
+/**
+ * ProotCommandSpawner 的 Plugin Host 接线（与 ExtensionModule / ToolModule 同源）：
+ * 宿主环境、rootfs 基目录、argv 能力源全部注入，就绪判定用
+ * [ProotCommandSpawner.isRootfsResolvable]（与 resolveActiveRootfs 同语义）。
+ *
+ * 旧接线在这里自建 [PRootHostEnvironment]、把 rootfs 指向 `filesDir/linux/rootfs`
+ * —— 这个目录从未被创建（真实布局是 `filesDir/rootfs/ubuntu`，见
+ * TerminalModule.provideRootfsBaseDir），就绪门禁恒为 false：Worker / Hook 的
+ * 每一次 spawn 都以「rootfs 未就绪」失败；能力门也被写死成 TERMUX_BUNDLED。
+ */
+internal fun buildSpawner(
+    hostEnvironment: PRootHostEnvironment,
+    rootfsBaseDir: File,
+    capabilitySource: PRootCapabilitySource,
+    context: Context
+): ProotCommandSpawner = ProotCommandSpawner(
+    hostEnvironment = hostEnvironment,
+    rootfsDir = rootfsBaseDir,
+    isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
     defaultWorkspaceDir = File(context.filesDir, "linux/workspaces/default"),
     persistentHomeDir = File(context.filesDir, "linux/home"),
     fallback = PrivilegedCommandSpawner(),
-    capabilities = { PRootArgvCapabilities.TERMUX_BUNDLED }
+    capabilities = capabilitySource::invoke
 )

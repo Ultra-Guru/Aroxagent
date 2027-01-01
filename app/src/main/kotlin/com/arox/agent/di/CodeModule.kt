@@ -20,6 +20,7 @@ import com.arox.agent.core.engine.AgentMode
 import com.arox.agent.core.engine.ApexAgentEngine
 import com.arox.agent.core.engine.EngineRoleGrants
 import com.arox.agent.tools.BrowserRoleAuth
+import com.arox.agent.tools.ProotCommandSpawner
 import com.arox.agent.core.code.thinking.CodeAdaptiveThinkingSelector
 import com.arox.agent.core.code.thinking.CodeThinkingLevel
 import com.arox.agent.core.engine.compression.ContextCompressor
@@ -145,7 +146,7 @@ object CodeModule {
             hostEnv = hostEnvironment.hostEnv(),
             libprootPath = hostEnvironment.prootBinary.absolutePath,
             rootfsDir = rootfsBaseDir,
-            isRootfsReady = { File(rootfsBaseDir, "current").exists() },
+            isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
             workspaceRoots = workspaceRoots,
             persistentHomeDir = File(context.filesDir, "linux/home"),
             // T92：argv 能力门（与终端会话/apt 同款版本自适应）

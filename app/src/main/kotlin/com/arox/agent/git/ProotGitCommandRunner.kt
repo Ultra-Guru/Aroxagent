@@ -118,8 +118,8 @@ private const val MAX_STREAM_CHARS = 1_048_576
  *   （nativeLibraryDir/libproot.so）；
  * - rootfsDir：File(filesDir, "rootfs/ubuntu")（安装基目录，内部按 current
  *   标记解析 versions/ 子目录）；
- * - isRootfsReady：File(filesDir, "rootfs/ubuntu", "current").exists()
- *   或 LinuxPRootBackend.availability() 为 Ready；
+ * - isRootfsReady：ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir)（与
+ *   [resolveActiveRootfs] 同语义：current 标记可解析，或裸布局 bin/ 存在）；
  * - workspaceRoots：CodeModule 既有 @Singleton（与 CodeRead 等工具同源，
  *   切工作区即时生效）；
  * - persistentHomeDir：File(filesDir, "linux/home")（与终端会话共享；

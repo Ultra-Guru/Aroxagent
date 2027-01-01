@@ -16,6 +16,8 @@ import com.arox.agent.core.tools.pluginhost.worker.BunRuntimeProvider
 import com.arox.agent.core.tools.pluginhost.worker.NodeRuntimeProvider
 import com.arox.agent.core.tools.pluginhost.worker.PluginWorkerSupervisor
 import com.arox.agent.core.tools.pluginhost.worker.WorkerProcessPort
+import com.arox.agent.platform.terminal.proot.PRootCapabilitySource
+import com.arox.agent.platform.terminal.proot.PRootHostEnvironment
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -75,8 +77,13 @@ object PluginHostModule {
     @Provides
     @Singleton
     fun provideWorkerProcessPort(
-        @ApplicationContext context: Context
-    ): WorkerProcessPort = SandboxWorkerProcessPort(context)
+        @ApplicationContext context: Context,
+        hostEnvironment: PRootHostEnvironment,
+        rootfsBaseDir: File,
+        capabilitySource: PRootCapabilitySource
+    ): WorkerProcessPort = SandboxWorkerProcessPort(
+        buildSpawner(hostEnvironment, rootfsBaseDir, capabilitySource, context)
+    )
 
     @Provides
     @Singleton
@@ -126,8 +133,14 @@ object PluginHostModule {
 
     @Provides
     @Singleton
-    fun provideClaudeHookPort(@ApplicationContext context: Context): ClaudeHookPort =
-        SandboxClaudeHookPort(context)
+    fun provideClaudeHookPort(
+        @ApplicationContext context: Context,
+        hostEnvironment: PRootHostEnvironment,
+        rootfsBaseDir: File,
+        capabilitySource: PRootCapabilitySource
+    ): ClaudeHookPort = SandboxClaudeHookPort(
+        buildSpawner(hostEnvironment, rootfsBaseDir, capabilitySource, context)
+    )
 
     @Provides
     @Singleton

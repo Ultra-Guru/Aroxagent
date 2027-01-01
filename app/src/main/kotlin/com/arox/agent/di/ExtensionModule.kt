@@ -110,7 +110,7 @@ object ExtensionModule {
             ProotCommandSpawner(
                 hostEnvironment = hostEnvironment,
                 rootfsDir = rootfsBaseDir,
-                isRootfsReady = { File(rootfsBaseDir, "current").exists() },
+                isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
                 defaultWorkspaceDir = File(context.filesDir, "linux/workspaces/default"),
                 persistentHomeDir = File(context.filesDir, "linux/home"),
                 fallback = PrivilegedCommandSpawner(),
