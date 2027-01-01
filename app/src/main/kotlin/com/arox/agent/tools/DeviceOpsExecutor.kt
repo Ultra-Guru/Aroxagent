@@ -221,9 +221,13 @@ class DeviceOpsExecutor(
             }
         }.getOrElse { return failed(intent.id, "INVALID_PARAMS", it.message ?: "argv 渲染失败") }
 
-        val exit: DeviceExecResult = if (intent.id.startsWith("file.")) {
-            fileOps.run(intent, resolved, argv, auditId, diff).exit
-        } else if (intent.id.startsWith("package.")) {
+        // file.* 的 Outcome 携带 undoToken / 备注（undo 令牌只能来自这里）。旧实现只取
+        // exit 再用 resolved["auditId"] 重算：file.write 的备份令牌丢失、file.undo 成功后
+        // 把已消费的令牌再报一次、purge 与清单写入失败的提示永远到不了模型。
+        val fileOutcome = if (intent.id.startsWith("file.")) {
+            fileOps.run(intent, resolved, argv, auditId, diff)
+        } else null
+        val exit: DeviceExecResult = fileOutcome?.exit ?: if (intent.id.startsWith("package.")) {
             packageOps.run(intent, resolved, argv)
         } else {
             channel.execute(
@@ -263,9 +267,10 @@ class DeviceOpsExecutor(
 
         return DeviceOpResult(
             ok = ok, intentId = intent.id, channel = exit.channel, uid = cap.uid, dryRun = false,
-            diff = diff, undoToken = undoTokenFor(intent, resolved, exit),
+            diff = diff, undoToken = fileOutcome?.undoToken,
             verify = after, rollbackHint = intent.rollbackHint,
-            suggestion = suggestionFor(intent, diff),
+            suggestion = listOfNotNull(suggestionFor(intent, diff), fileOutcome?.note)
+                .takeIf { it.isNotEmpty() }?.joinToString("；"),
             auditId = auditId, rawOutput = trimOutput(exit),
             error = if (ok) null else "VERIFY_FAILED",
             hint = if (ok) null else "执行通道已返回（exit=${exit.exitCode}），但执行后复探与预测不一致 —— 请查看 verify 字段，必要时手动核对或使用 rollbackHint 恢复"
@@ -360,9 +365,6 @@ class DeviceOpsExecutor(
             "目标是三方应用：package.uninstall（常规卸载）即可，无需 --user 变体。"
         else -> null
     }
-
-    private fun undoTokenFor(intent: DeviceIntent, resolved: Map<String, String>, exit: DeviceExecResult): String? =
-        if (intent.id.startsWith("file.") && exit.ok) resolved["auditId"] else null
 
     private fun comparePredicted(predicted: Map<String, String?>, after: Map<String, String?>): Boolean {
         for ((key, expected) in predicted) {
