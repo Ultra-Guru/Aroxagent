@@ -14,9 +14,11 @@ package com.arox.agent.github
  * 吊销——runner 通道显式 dispose，终端通道靠 30 分钟惰性清扫兜底），
  * env 里只出现脚本**路径**：
  *
- * - `GIT_ASKPASS`：git 在 HTTPS 需要凭据时调用——脚本校验提示串指向
- *   github.com 才应答（凭据只流向 github.com，恶意 hooks 继承路径也
- *   无法把 token 读走，除非它对 github.com 发起真实 git 操作）；
+ * - `GIT_ASKPASS`：git 在 HTTPS 需要凭据时调用——脚本只在提示串的 host
+ *   精确等于 github.com 时应答（凭据只流向 github.com）。诚实边界：脚本
+ *   **文件本身含 token**，guest 进程全部同 uid，拿到路径的 hooks 仍可直接
+ *   读文件——所以脚本只对 git/gh 首词命令签发（ProotCommandSpawner 的
+ *   签发条件与本类注入条件同源），不再对每条 Ubuntu 命令落盘；
  * - `GIT_TERMINAL_PROMPT=0`：askpass 失败时 git 快速失败而非挂起等终端。
  *
  * ## 触发条件

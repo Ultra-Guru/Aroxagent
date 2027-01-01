@@ -353,9 +353,10 @@ class ProotCommandSpawner(
             // GIT_ASKPASS 脚本（PAT 零进 env，凭据只流向 github.com）。
             // 终端通道无法感知进程结束，脚本靠 Issuer 签发时的惰性清扫兜底。
             // 放最后——覆盖调用方拼凑的同名 env。
-            val askPass = gitHubTokenProvider?.invoke()?.let {
-                com.arox.agent.github.GithubCredentialIssuer.issue(route.rootfs, it)
-            }
+            // 签发条件与注入条件同源（首词 git/gh）：旧实现对每条 Ubuntu 命令
+            // 都签发，而注入器只对 git/gh 使用它——ls / npm 这类命令也会在
+            // guest /tmp 留下一个含 PAT 的文件，直到 30 分钟惰性清扫。
+            val askPass = issueAskPassFor(request.command, route.rootfs, gitHubTokenProvider)
             val finalGuestEnv = GithubTerminalEnvInjector.inject(
                 guestEnv, request.command, askPass?.guestAskPassPath
             )
@@ -646,6 +647,28 @@ class ProotCommandSpawner(
     }
 
     companion object {
+        /**
+         * 终端通道的 askpass 签发判定（Git 审计 P0-1）：与
+         * [com.arox.agent.github.GithubTerminalEnvInjector.inject] 的注入条件同源——
+         * 命令首词是 git/gh 才签发；其余命令返回 null 且**不写盘**。
+         *
+         * 旧实现对每条 Ubuntu 命令都签发脚本（注入器随后只对 git/gh 使用），
+         * ls / npm / python 等命令因此都在 guest /tmp 留下一个含 PAT 的文件，
+         * 等下一次签发的 30 分钟惰性清扫——同 uid 的任何 guest 进程都能读走。
+         *
+         * @param command 请求命令串（只看首行首词）
+         * @param rootfsDir 激活 rootfs 根目录（guest /tmp 的宿主映射）
+         * @param tokenProvider PAT 供应器（null / 返回 null = 未连接 → 零签发）
+         */
+        internal fun issueAskPassFor(
+            command: String,
+            rootfsDir: File,
+            tokenProvider: (() -> String?)?
+        ): com.arox.agent.github.GithubCredentialIssuer.IssuedCredentials? =
+            if (com.arox.agent.github.GithubTerminalEnvInjector.isGitOrGhCommand(command)) {
+                tokenProvider?.invoke()
+                    ?.let { com.arox.agent.github.GithubCredentialIssuer.issue(rootfsDir, it) }
+            } else null
         /** Ubuntu 通道标识（TerminalExec 结果的 channel 字段）。 */
         const val UBUSU_CHANNEL_ID = "proot-ubuntu"
 
