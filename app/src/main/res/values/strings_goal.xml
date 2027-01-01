@@ -115,8 +115,6 @@
     <string name="settings_quick_title">Quick &amp; Recent</string>
     <string name="settings_quick_onboarding">Suggested</string>
     <string name="settings_group_page_count_fmt">%1$d pages</string>
-    <string name="settings_meta_sections_fmt">%1$d sections on this page</string>
-    <string name="settings_scope_danger">Caution</string>
     <string name="settings_favorite_add">Add to favorites</string>
     <string name="settings_favorite_remove">Remove from favorites</string>
     <string name="settings_search_hint">Search settings (key:fieldId supported)</string>

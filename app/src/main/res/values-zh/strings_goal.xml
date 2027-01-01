@@ -114,8 +114,6 @@
     <string name="settings_quick_title">常用与最近</string>
     <string name="settings_quick_onboarding">建议配置</string>
     <string name="settings_group_page_count_fmt">%1$d 个页面</string>
-    <string name="settings_meta_sections_fmt">本页 %1$d 个分区</string>
-    <string name="settings_scope_danger">谨慎操作</string>
     <string name="settings_favorite_add">加入常用</string>
     <string name="settings_favorite_remove">移出常用</string>
     <string name="settings_search_hint">搜索设置（支持 key:字段名）</string>

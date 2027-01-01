@@ -63,7 +63,6 @@ class ChatToolkitStore @Inject constructor(
 
     /** 网络搜索通道提示（Coding 工位通道菜单写入；buildSessionContext 据此注入调用指引）。 */
     private val _searchChannelHint = MutableStateFlow(SearchChannelHint.fromStored(prefs.getString(KEY_SEARCH_CHANNEL, null)))
-    val searchChannelHint: StateFlow<SearchChannelHint?> = _searchChannelHint.asStateFlow()
 
     private val _timeEnabled = MutableStateFlow(prefs.getBoolean(KEY_TIME, false))
     val timeEnabled: StateFlow<Boolean> = _timeEnabled.asStateFlow()

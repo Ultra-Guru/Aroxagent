@@ -152,25 +152,4 @@ object FileOpener {
         }
     }
 
-    /**
-     * 根据 mimeType 简单判断是否为可直接预览的图片/文本/视频/音频。
-     * 否则需要外部应用支持。
-     */
-    fun isPreviewable(mimeType: String): Boolean = when {
-        mimeType.startsWith("image/") -> true
-        mimeType.startsWith("text/") -> true
-        mimeType.startsWith("video/") -> true
-        mimeType.startsWith("audio/") -> true
-        mimeType.contains("pdf") -> true
-        else -> false
-    }
-
-    /**
-     * 给 [Uri] 提供一个便捷入口（ContentResolver 查询失败时降级到 [guessMimeType]）。
-     */
-    fun resolveMimeType(context: Context, uri: Uri, fallbackName: String? = null): String {
-        context.contentResolver.getType(uri)?.let { return it }
-        val name = fallbackName ?: uri.lastPathSegment.orEmpty()
-        return guessMimeType(name)
-    }
 }

@@ -597,37 +597,6 @@ private fun ColumnScope.ProvidersRolesPage(
     }
 }
 
-/** 未选叶子时的引导态：提示从左侧抽屉选择分类（抽屉打开时被遮罩覆盖）。 */
-@Composable
-private fun SettingsLandingHint(onOpenDrawer: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            Icons.Outlined.Tune,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(40.dp)
-        )
-        Text(
-            stringResource(R.string.settings_landing_title),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            stringResource(R.string.settings_landing_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline
-        )
-        Button(onClick = onOpenDrawer) {
-            Text(stringResource(R.string.settings_open_drawer))
-        }
-    }
-}
-
 /**
  * 「相关设置」跳转行(Spec 01 §4.3):页面拆分后,原混排的全局分区在
  * 原页保留一条明确入口,避免用户按旧路径找不到。

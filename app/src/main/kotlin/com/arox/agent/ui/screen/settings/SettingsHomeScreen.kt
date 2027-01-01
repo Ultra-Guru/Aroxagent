@@ -30,33 +30,6 @@ import androidx.compose.ui.res.stringResource
 import com.arox.agent.R
 import androidx.compose.ui.unit.dp
 
-/**
- * 生效时机/作用域徽标行(Spec 01 · §7 简版;Spec 03 U1 完整化)。
- * 页面顶部汇总:「作用域 · 生效时机」;IMMEDIATE 只显示作用域。
- */
-@Composable
-internal fun SettingsPageMetaBar(page: SettingsPage, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        MetaChip(text = stringResource(scopeLabelRes(page.scope)))
-        if (page.effective != Effective.IMMEDIATE) {
-            MetaChip(text = stringResource(effectiveLabelRes(page.id)))
-        }
-        if (page.danger) {
-            MetaChip(text = stringResource(R.string.settings_scope_danger))
-        }
-        // 页内 sectionId 计数提示(锚点 chips 见 SettingsAnchorChips)
-        Text(
-            stringResource(R.string.settings_meta_sections_fmt, page.sectionIds.size),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
 @Composable
 private fun MetaChip(text: String) {
     Surface(

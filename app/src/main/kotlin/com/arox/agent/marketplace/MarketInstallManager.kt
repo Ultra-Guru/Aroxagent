@@ -551,15 +551,6 @@ class MarketInstallManager @Inject constructor(
         }
     }
 
-    /**
-     * 从任意形式的 GitHub 输入安装（纯技能分支，旧调用方兼容）：
-     * `owner/repo` / 完整 https 链接 / git@ SSH 链接。
-     */
-    suspend fun installSkillFromRepoInput(input: String): Result<String> {
-        val spec = parseGithubInput(input) ?: return Result.failure(parseGithubInputError(input))
-        return installSkillFromGitHubRepo(spec.first, spec.second)
-    }
-
     // ═══ GitHub 智能安装（技能 ⇄ MCP ⇄ 技能集合 内容类型路由）═══
     //
     // 背景（用户诉求「市场能安装 Anthropic 的 MCP」）：GitHub 上有两类
