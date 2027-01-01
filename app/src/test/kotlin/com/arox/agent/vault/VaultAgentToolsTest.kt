@@ -236,6 +236,69 @@ class VaultAgentToolsTest {
         assertTrue(bad.startsWith("Error:"))
     }
 
+    @Test
+    fun `VaultPaste http 无体 POST PUT PATCH 发空体不再被 OkHttp 拒绝`() = runTest {
+        // 旧实现：builder.method("POST", null) → OkHttp IllegalArgumentException
+        // "method POST must have a request body"——无体 POST（触发式接口）必败。
+        val server = FakeHttpEndpoint(status = 200, bodyFor = { """{"ok":true}""" })
+        server.start()
+        try {
+            repository.save(VaultRepository.newEntry("p", "", "ghp_nobody_secret_1", VaultOrigin.HUMAN))
+            for (method in listOf("POST", "PUT", "PATCH")) {
+                server.clearReceived()
+                val out = tool("VaultPaste").execute(
+                    """{"label":"p","to":"http","url":"http://127.0.0.1:${server.port}/hook","method":"$method"}"""
+                )
+                assertTrue("$method 无体请求必须成功：$out", out.contains("\"status\":200"))
+                assertEquals("$method /hook HTTP/1.1", server.requestLine())
+                assertEquals("空体请求带 Content-Length: 0", "0", server.headerValue("Content-Length"))
+                assertEquals("Bearer ghp_nobody_secret_1", server.headerValue("Authorization"))
+                assertFalse(out.contains("ghp_nobody_secret_1"))
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `VaultPaste http DELETE 无体照常且 GET 带 body 明确报错`() = runTest {
+        val server = FakeHttpEndpoint(status = 204, bodyFor = { "" })
+        server.start()
+        try {
+            repository.save(VaultRepository.newEntry("d", "", "ghp_delete_secret_2", VaultOrigin.HUMAN))
+            val out = tool("VaultPaste").execute(
+                """{"label":"d","to":"http","url":"http://127.0.0.1:${server.port}/x","method":"DELETE"}"""
+            )
+            assertTrue(out, out.contains("\"status\":204"))
+            assertEquals("DELETE /x HTTP/1.1", server.requestLine())
+            // GET 带 body：HTTP 语义不允许；旧实现静默丢弃调用方的 body，现在明确报错。
+            val bad = tool("VaultPaste").execute(
+                """{"label":"d","to":"http","url":"http://127.0.0.1:${server.port}/x","method":"GET","body":"abc"}"""
+            )
+            assertTrue(bad, bad.startsWith("Error:") && bad.contains("GET"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `VaultPaste http scheme 空串与空白按默认 bearer`() = runTest {
+        val server = FakeHttpEndpoint(status = 200, bodyFor = { """{"ok":true}""" })
+        server.start()
+        try {
+            repository.save(VaultRepository.newEntry("s", "", "ghp_scheme_secret_3", VaultOrigin.HUMAN))
+            for (scheme in listOf("", "   ")) {
+                val out = tool("VaultPaste").execute(
+                    """{"label":"s","to":"http","url":"http://127.0.0.1:${server.port}/hook","scheme":"$scheme"}"""
+                )
+                assertTrue("scheme='$scheme' 应按 bearer 处理：$out", out.contains("\"status\":200"))
+            }
+            assertEquals("Bearer ghp_scheme_secret_3", server.headerValue("Authorization"))
+        } finally {
+            server.close()
+        }
+    }
+
     // ═══════════════ 测试基建：ServerSocket 版最小 HTTP 端点 ═══════════════
 
     /**
@@ -295,6 +358,14 @@ class VaultAgentToolsTest {
                 }
             }
         }
+
+        /** 首个收到的请求行（如 "POST /hook HTTP/1.1"）。 */
+        fun requestLine(): String? = synchronized(received) {
+            received.firstOrNull()?.lineSequence()?.firstOrNull()
+        }
+
+        /** 清空已收到的请求（同一端点连续断言多个请求时用）。 */
+        fun clearReceived() = synchronized(received) { received.clear() }
 
         /** 取首个收到的请求里指定头的值（大小写不敏感）。 */
         fun headerValue(name: String): String? {
