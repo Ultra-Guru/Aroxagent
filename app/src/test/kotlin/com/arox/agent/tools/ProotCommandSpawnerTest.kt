@@ -270,6 +270,34 @@ class ProotCommandSpawnerTest {
         assertEquals(rootfsDir.absolutePath, route!!.rootfs.absolutePath)
     }
 
+    // ── ③c isRootfsResolvable：就绪判定与 resolveActiveRootfs 同语义（P1）──
+
+    @Test
+    fun `isRootfsResolvable 标记指向的 versions 目录存在才算就绪`() {
+        val rootfs = tmp.newFolder("rootfs")
+        File(rootfs, "versions/artifact-1").mkdirs()
+        // 无标记、无裸布局 → 未就绪
+        assertFalse(ProotCommandSpawner.isRootfsResolvable(rootfs))
+        File(rootfs, "current").writeText("artifact-1\n")
+        assertTrue(ProotCommandSpawner.isRootfsResolvable(rootfs))
+        // 标记损坏（指向缺失的 versions/ 目录）→ 未就绪；DI 层旧的
+        // `File(rootfs, "current").exists()` 在此分叉（门禁说就绪、解析失败回落宿主）
+        File(rootfs, "current").writeText("artifact-gone")
+        assertFalse(ProotCommandSpawner.isRootfsResolvable(rootfs))
+    }
+
+    @Test
+    fun `isRootfsResolvable 裸布局 bin 目录存在即就绪 且空标记回落裸布局`() {
+        val rootfs = tmp.newFolder("rootfs")
+        val bin = File(rootfs, "bin").apply { mkdirs() }
+        assertTrue(ProotCommandSpawner.isRootfsResolvable(rootfs))
+        // 空标记：与 resolveActiveRootfs 一致 —— 落到裸布局检查
+        File(rootfs, "current").writeText("")
+        assertTrue(ProotCommandSpawner.isRootfsResolvable(rootfs))
+        bin.delete()
+        assertFalse(ProotCommandSpawner.isRootfsResolvable(rootfs))
+    }
+
     // ── ④ 请求 env 键/值双守卫（TM6，与值的诚实过滤语义对齐）─────────
 
     @Test

@@ -5,6 +5,7 @@ import com.arox.agent.core.engine.AgentEngine
 import com.arox.agent.core.engine.ApexAgentEngine
 import com.arox.agent.core.logging.AppLogger
 import com.arox.agent.core.logging.LogCategory
+import com.arox.agent.core.tools.device.IntentCatalog
 import com.arox.agent.core.tools.fusion.FusionBundleActivator
 import com.arox.agent.core.tools.fusion.FusionBundlePresets
 import com.arox.agent.core.tools.fusion.FusionBundleRegistry
@@ -97,7 +98,8 @@ object FusionModule {
      * REA 命令执行端口 —— 复用 TerminalExec 的同一条执行链
      * （ExecEngine + ProotCommandSpawner：rootfs 就绪进沙箱，Android 命令
      * 回落 su > Shizuku > local-sh）。构造参数与 ToolModule 的
-     * TerminalExec 装配逐项对齐（同一 rootfs/家目录/能力门语义）。
+     * TerminalExec 装配逐项对齐（同一 rootfs/家目录/能力门语义；就绪判定
+     * 同源 isRootfsResolvable；Android 专有命令集合同样由 intents.json 派生）。
      */
     @Provides
     @Singleton
@@ -106,18 +108,21 @@ object FusionModule {
         hostEnvironment: PRootHostEnvironment,
         rootfsBaseDir: File,
         capabilitySource: PRootCapabilitySource,
-        githubTokenManager: GithubTokenManager
+        githubTokenManager: GithubTokenManager,
+        deviceIntentCatalog: IntentCatalog
     ): ReaCommandRunner = ReaCommandRunnerImpl(
         engine = ExecEngine(
             ProotCommandSpawner(
                 hostEnvironment = hostEnvironment,
                 rootfsDir = rootfsBaseDir,
-                isRootfsReady = { File(rootfsBaseDir, "current").exists() },
+                isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
                 defaultWorkspaceDir = File(context.filesDir, "linux/workspaces/default"),
                 persistentHomeDir = File(context.filesDir, "linux/home"),
                 fallback = PrivilegedCommandSpawner(),
                 capabilities = capabilitySource::invoke,
-                gitHubTokenProvider = { githubTokenManager.getToken() }
+                gitHubTokenProvider = { githubTokenManager.getToken() },
+                // S07：与 TerminalExec 同源 —— Android 专有命令集合由 intents.json 派生
+                manifestAndroidCommands = { deviceIntentCatalog.androidOnlyExecutables() }
             )
         )
     )

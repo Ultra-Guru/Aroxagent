@@ -21,6 +21,7 @@ import com.arox.agent.marketplace.MarketRegistryLedgerPorts
 import com.arox.agent.marketplace.PulseMcpCredentialsStore
 import com.arox.agent.marketplace.ProotSandboxCommandRunner
 import com.arox.agent.platform.terminal.proot.PRootCapabilitySource
+import com.arox.agent.tools.ProotCommandSpawner
 import com.arox.agent.platform.terminal.proot.PRootHostEnvironment
 import dagger.Module
 import dagger.Provides
@@ -196,7 +197,7 @@ object MarketplaceModule {
             hostEnv = hostEnvironment.hostEnv(),
             libprootPath = hostEnvironment.prootBinary.absolutePath,
             rootfsDir = rootfsBaseDir,
-            isRootfsReady = { File(rootfsBaseDir, "current").exists() },
+            isRootfsReady = { ProotCommandSpawner.isRootfsResolvable(rootfsBaseDir) },
             persistentHomeDir = File(context.filesDir, "linux/home"),
             // T92：argv 能力门（与终端会话/apt/MCP launcher 同款版本自适应）
             capabilities = capabilitySource::invoke
