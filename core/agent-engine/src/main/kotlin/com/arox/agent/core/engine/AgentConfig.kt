@@ -264,7 +264,20 @@ data class AgentConfig(
      * 经 `KernelControl`；false = 既有 ReAct 循环，**字节不变**。默认关闭 ——
      * 内核路径是并行的实验轨道，产品默认口径仍走旧路径。
      */
-    val kernelLoopEnabled: Boolean = false
+    val kernelLoopEnabled: Boolean = false,
+
+    /**
+     * 精简 system prompt 档（委派代理用：隔离子代理 / 集群槽位）。true 时
+     * [EnginePrompts.buildSystemPrompt] 只保留身份句、角色、精简的工具使用
+     * 纪律、思考指令、工具清单与 Session Context（委派方的角色提示住在
+     * [additionalSystemContext]）；跳过 Memory 沉淀、终端策略、方言地图、权限
+     * 阶梯、能力扩展攻略、设备环境 / 已连接服务快照、工具 / 技能目录、文件
+     * 处方与通用规则——这些段落面向持有完整工具面的主代理，对工具面被收窄
+     * 的委派代理是调不到的工具与不相干的身份（「你是 Android 上的编码 agent、
+     * 任务后要写 Memory」与「看不到主对话历史」的隔离设定自相矛盾），且每轮
+     * 随设备状态变化、破坏 prompt cache 前缀。默认 false = 既有提示词字节不变。
+     */
+    val leanSystemPrompt: Boolean = false
 ) {
     companion object {
         /** 快速模式：Build + 无思考 */

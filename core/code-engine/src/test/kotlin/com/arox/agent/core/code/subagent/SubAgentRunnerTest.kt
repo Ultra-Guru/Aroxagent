@@ -144,6 +144,8 @@ class SubAgentRunnerTest {
         assertEquals(setOf("CodeRepoMap", "CodeRead", "CodeGrep", "CodeGlob"), cfg.allowedToolIds)
         assertTrue(cfg.additionalSystemContext.contains("explore"))
         assertTrue(cfg.additionalSystemContext.contains("探索任务"))
+        // 隔离上下文的委派代理用精简提示档（不再拿到主代理的 Memory / 终端 / 攻略段）
+        assertTrue("subagent must request the lean prompt profile", cfg.leanSystemPrompt)
         // 完整指令作为子代理引擎的第一条用户消息
         assertEquals(1, rec.inputs.size)
         assertTrue(rec.inputs[0].contains("找出入口"))
