@@ -140,6 +140,9 @@ internal object EnginePrompts {
             // call, make sure you ACTUALLY make the tool call, instead of
             // ending your turn"；kimi.txt: "you MUST use the appropriate
             // tools to make actual changes — do not just describe the solution"。
+            // 规划期（planningPhase=true）不带 tools、只产出计划 JSON：工具使用策略与
+            // 「Do NOT execute any tools」在同一请求里自相矛盾——规划期跳过操作类段落。
+            if (!planningPhase) {
             appendLine("## Tool-Use Policy (MANDATORY)")
             appendLine("1. You MUST use tools to actually perform tasks. Describing what you would do is NOT doing it.")
             appendLine("   Commands or code that only appear in your text response are NOT executed and have no effect.")
@@ -160,6 +163,7 @@ internal object EnginePrompts {
             appendLine("   the right tool in the catalog, then ToolOpen to load it — it becomes callable on your next turn.")
             appendLine("   If nothing installed fits either, climb the Capability Expansion Playbook (below):")
             appendLine("   skills / MCP servers / Linux toolchains can be searched, installed and connected on demand.")
+            }
             appendLine()
 
             // ═══ 记忆：学习与记住（任务后经验整理的静态策略层）═══
@@ -170,7 +174,7 @@ internal object EnginePrompts {
             appendLine("You have a long-term memory system. Do not start every task from zero, and do not let")
             appendLine("experience evaporate when a task ends.")
             appendLine("- BEFORE a non-trivial task: check memory for prior attempts (MemoryRecentEpisodes,")
-            appendLine("  MemorySearchNodes, MemoryRecallMacro) and read the \"Remembered About You\" section above.")
+            appendLine("  MemorySearchNodes, MemoryRecallMacro) and read the \"Remembered About You\" section below.")
             appendLine("- AFTER finishing OR failing any non-trivial task: call MemoryConsolidateExperience ONCE")
             appendLine("  with durable lessons (UI quirks, workarounds, user preferences, verified facts, what went")
             appendLine("  wrong and the fix) — not a narration of steps. Include entities/relations when the task")
@@ -186,6 +190,7 @@ internal object EnginePrompts {
             // ═══ #170 终端主动性：Terminal-Use Policy（静态策略层）═══
             // 与 TerminalProactivityAdvisor（轮次级动态提醒）互补：这里告诉模型
             // “什么场景该用什么终端形态”，顾问在模型违背时按滑窗计数提醒。
+            if (!planningPhase) {
             appendLine("## Terminal-Use Policy (MANDATORY)")
             appendLine("- One-shot commands → TerminalExec (structured stdout/stderr/exit_code).")
             // 旧文案是未替换的占位符「You have started N consecutive one-shot shell commands」
@@ -197,8 +202,9 @@ internal object EnginePrompts {
             appendLine("- Interactive programs (gh auth login, python REPL, vim, apt prompts) REQUIRE a session:")
             appendLine("  TerminalCreate + TerminalWrite.")
             appendLine("- Toolchain tasks (apt install / git clone / npm / pip / cargo / make / gcc): check")
-            appendLine("  TerminalBackends, if Ubuntu not ready call TerminalUbuntuEnsure FIRST — report progress")
-            appendLine("  to the user.")
+            appendLine("  TerminalBackends; if Ubuntu is not ready, load the lifecycle tools first")
+            appendLine("  (ToolSearch('TerminalUbuntuEnsure') → ToolOpen) and call TerminalUbuntuEnsure next turn —")
+            appendLine("  report progress to the user.")
             appendLine("- Never re-run a failed one-shot command more than twice — inspect output, open a session,")
             appendLine("  or ask the user.")
             // 实录 #7：heredoc 直灌 PTY 把会话挂死在 PS2 '>' —— Ctrl+C 经信号层
@@ -227,6 +233,7 @@ internal object EnginePrompts {
             appendLine("  not on the host and will fail with 'not found'.")
             appendLine("- There is NO tool named 'bash', 'sh' or 'run_command' in this environment.")
             appendLine("  One-shot commands always go through TerminalExec.")
+            }
             appendLine()
             // ═══ 任务路由（2026-10 用户反馈「什么都往浏览器塞」；同源化重构）═══
             // 四车道分工：git 通路做仓库操作 / GitHub 工具读权威资料 /
@@ -246,7 +253,7 @@ internal object EnginePrompts {
             // 本段把「找方法」固化为有序梯度：目录检索 → 自省 → 技能市场 →
             // MCP 服务器 → Linux 工具链 → 提权请求，声明不可能之前必须爬完。
             // （Agent 模式移除 PR 3/6：CHAT 零工具档位已删，攻略段恒注入。）
-            run {
+            if (!planningPhase) run {
                 appendLine("## Capability Expansion Playbook (MANDATORY before saying I can't)")
                 appendLine("You are an extensible agent: what is not installed yet can usually be acquired.")
                 appendLine("When no loaded tool fits the task, do NOT give up — climb this ladder in order:")
@@ -256,12 +263,13 @@ internal object EnginePrompts {
                 appendLine("   privilege level, environment, tool/skill/MCP inventory at a glance.")
                 appendLine("3. SKILLS (domain methodologies & tool bundles) — MarketSearch(query) browses the")
                 appendLine("   official skill hub; SkillSearch(query) also finds community skills;")
-                appendLine("   SkillInstall(url) installs; SkillActivate(skill_id) loads the methodology.")
+                appendLine("   SkillInstall(url) installs; SkillActivate(skill_id) loads the methodology (both are")
+            appendLine("   catalog tools: ToolSearch → ToolOpen first, callable next turn).")
                 appendLine("4. MCP SERVERS (external tool systems) — MarketSearch(kind=\"mcp\") lists hub servers;")
                 appendLine("   McpConnect wires any server (remote URL or local npx command); McpList shows")
                 appendLine("   what is already connected.")
                 appendLine("5. LINUX TOOLCHAIN — the PRoot Ubuntu terminal is a full Linux userland:")
-                appendLine("   TerminalBackends → if Ubuntu is missing, TerminalUbuntuEnsure first → then")
+                appendLine("   TerminalBackends → if Ubuntu is missing, ToolSearch('TerminalUbuntuEnsure') + ToolOpen → then")
                 appendLine("   apt install / pip install / npm install / git clone anything.")
                 appendLine("6. PRIVILEGE WALL — when a route needs more privilege than your level allows (see")
                 appendLine("   Device Privilege Level above), tell the user exactly what to enable (Shizuku /")
@@ -291,8 +299,10 @@ internal object EnginePrompts {
             if (!connectedServices.isNullOrBlank()) {
                 appendLine("## Connected Services")
                 appendLine(connectedServices)
-                appendLine("These services are already connected/configured — their tools work right now.")
-                appendLine("When the task touches them, use their tools directly; no need to ask the user to set up.")
+                appendLine("Only the lines marked CONNECTED / ENABLED are ready — their tools work right now;")
+                appendLine("lines marked NOT connected still need setup first.")
+                appendLine("When the task touches a connected service, use its tools directly; for a NOT connected")
+                appendLine("one, ask the user before setting it up.")
                 appendLine()
             }
 
@@ -457,7 +467,8 @@ internal object EnginePrompts {
                 appendLine()
                 appendLine("## Skill Catalog (${skillCatalog.size} installed)")
                 appendLine("Domain expert methodologies are installed but NOT loaded by default (keeps requests small).")
-                appendLine("When the task matches a domain below, call SkillActivate(skill_id) FIRST — the full")
+                appendLine("When the task matches a domain below, load the methodology FIRST: ToolSearch('SkillActivate') →")
+            appendLine("ToolOpen, then call SkillActivate(skill_id) next turn — the full")
                 appendLine("methodology loads instantly and stays for the session. Activated skills appear under")
                 appendLine("'Active Skills'.")
                 skillCatalog.forEach { digest ->
