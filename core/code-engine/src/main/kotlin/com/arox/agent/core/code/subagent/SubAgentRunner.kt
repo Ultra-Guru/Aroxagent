@@ -477,6 +477,9 @@ class SubAgentRunner(
         // 子代理默认不继承主会话的动态 browser 角色授予（v2.1.0 文档口径）：
         // 计划层仅认本 cfg 显式携带的 grantedRoles（此处为空 = 受限角色全不可见）。
         inheritDynamicRoleGrants = false,
+        // 隔离上下文的委派代理用精简提示档：工具面被 allowedToolIds 收窄，
+        // 主代理的 Memory / 终端 / 攻略 / 设备快照段落对它是调不到的工具与不相干身份。
+        leanSystemPrompt = true,
         additionalSystemContext = buildString {
             append(promptFor(kind))
             append("\n\n")

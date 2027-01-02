@@ -7,6 +7,7 @@ import com.arox.agent.cluster.runtime.ClusterSlotReport
 import com.arox.agent.cluster.runtime.ClusterSlotRequest
 import com.arox.agent.cluster.stream.ClusterStreamEvent
 import com.arox.agent.core.engine.AgentEvent
+import com.arox.agent.core.engine.AgentConfig
 import com.arox.agent.core.engine.ApexAgentEngine
 import com.arox.agent.core.llm.LlmClient
 import javax.inject.Inject
@@ -29,6 +30,9 @@ class ApexClusterSlotAgent @Inject constructor(
             llmClient = llmClient,
             toolRegistry = request.tools.registry,
             toolExecutor = request.tools.executor,
+            // 槽位工具面是私有注册表：用精简提示档（AgentConfig.leanSystemPrompt），
+            // 不再把主代理的 Memory / 终端 / 攻略 / 设备快照段落塞给集群槽位。
+            config = AgentConfig(leanSystemPrompt = true),
         )
         val text = StringBuilder()
         var tokens = 0L

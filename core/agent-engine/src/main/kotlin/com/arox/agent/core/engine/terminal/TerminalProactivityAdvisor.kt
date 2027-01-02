@@ -106,7 +106,8 @@ class TerminalProactivityAdvisor {
                 systemNote = "Terminal guidance: this task involves a toolchain " +
                     "(apt / git / npm / pip / cargo / make / gcc / python3 / node / cmake). " +
                     "Before running any toolchain command, check TerminalBackends; if the " +
-                    "Ubuntu backend is not ready, call TerminalUbuntuEnsure FIRST and " +
+                    "Ubuntu backend is not ready, load it first (ToolSearch('TerminalUbuntuEnsure') → " +
+                    "ToolOpen) and call TerminalUbuntuEnsure on your next turn; " +
                     "report its progress to the user.",
                 kind = Kind.ENSURE_UBUNTU
             )
