@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -195,5 +196,90 @@ class EngineStreamContractTest {
         assertEquals(2, client.calls.size)
         assertCompleteBeforeNextIteration(events, 1, round1)
         assertEquals(round2, events.filterIsInstance<AgentEvent.ResponseComplete>().last().fullText)
+    }
+
+    // ── 3. 断流续写（流在正文中途瞬时失败，不再报废任务）─────────────────
+
+    /**
+     * 首次调用：先流出 [partial]（正文；null = 只流出思考片段）后以 IOException 断流；
+     * 之后每次按 [then] 正常收尾。
+     */
+    private class DroppingLlmClient(private val partial: String?, private val then: String) : LlmClient {
+        val calls = mutableListOf<List<LlmMessage>>()
+        private var attempts = 0
+
+        override suspend fun chat(
+            messages: List<LlmMessage>,
+            tools: List<ToolDefinition>,
+            temperature: Float,
+            maxTokens: Int
+        ): LlmResponse = LlmResponse(content = "")
+
+        override fun chatStream(
+            messages: List<LlmMessage>,
+            tools: List<ToolDefinition>,
+            temperature: Float,
+            maxTokens: Int
+        ): Flow<LlmStreamChunk> = chatStream(messages, tools, temperature, maxTokens, null)
+
+        override fun chatStream(
+            messages: List<LlmMessage>,
+            tools: List<ToolDefinition>,
+            temperature: Float,
+            maxTokens: Int,
+            toolChoice: ToolChoiceSpec?
+        ): Flow<LlmStreamChunk> = flow {
+            calls += messages
+            if (++attempts == 1) {
+                if (partial != null) emit(LlmStreamChunk(content = partial))
+                else emit(LlmStreamChunk(reasoningContent = "let me think about this…"))
+                throw java.io.IOException("connection reset by peer")
+            }
+            emit(LlmStreamChunk(content = then, isFinish = true))
+        }
+    }
+
+    /** FAST 策略 = 零退避（测试不睡真实时间），其余与生产同一条代码路径。 */
+    private fun droppingEngine(client: LlmClient) = ApexAgentEngine(
+        llmClient = client,
+        toolRegistry = FakeRegistry(listOf(FakeTool("t1"))),
+        toolExecutor = DefaultToolExecutor(FakeRegistry(listOf(FakeTool("t1")))),
+        config = AgentConfig(mode = AgentMode.BUILD, maxIterations = 5),
+        resilience = EngineResilienceGuard(EngineResiliencePolicy.FAST)
+    )
+
+    @Test
+    fun `stream drop after partial content resumes from the break instead of failing the task`() = runTest {
+        val partial = "First half of the answer,"
+        val client = DroppingLlmClient(partial = partial, then = " second half.")
+        val events = droppingEngine(client).execute("answer").toList()
+
+        // 旧实现：hasPartialOutput → throw → AgentEvent.Error，任务报废，半截回答丢弃
+        assertTrue("no Error expected: $events", events.none { it is AgentEvent.Error })
+        assertEquals(2, client.calls.size)
+        assertTrue(events.any { it is AgentEvent.LlmRetryScheduled })
+        // #820 流契约：半截回答先以 ResponseComplete 收口，续写文本进新气泡
+        assertEquals(
+            listOf(partial, " second half."),
+            events.filterIsInstance<AgentEvent.ResponseComplete>().map { it.fullText }
+        )
+        // 第二次请求：半截回答作为 Assistant 留在历史里，续写提示是最后一条用户消息
+        val second = client.calls[1]
+        assertEquals(partial, second.filterIsInstance<LlmMessage.Assistant>().last().content)
+        assertEquals(STREAM_DROP_RESUME_NOTE, second.filterIsInstance<LlmMessage.User>().last().content)
+    }
+
+    @Test
+    fun `stream drop after reasoning only retries from scratch without a resume note`() = runTest {
+        val client = DroppingLlmClient(partial = null, then = "Full answer.")
+        val events = droppingEngine(client).execute("answer").toList()
+
+        // 旧实现把思考片段也算「有输出」→ 直接报废；现在等价于零输出重跑
+        assertTrue("no Error expected: $events", events.none { it is AgentEvent.Error })
+        assertEquals(2, client.calls.size)
+        val second = client.calls[1]
+        assertEquals(listOf("answer"), second.filterIsInstance<LlmMessage.User>().map { it.content })
+        assertTrue("重跑不留下续写提示 / 半截回答", second.none { it is LlmMessage.Assistant })
+        assertEquals(listOf("Full answer."), events.filterIsInstance<AgentEvent.ResponseComplete>().map { it.fullText })
     }
 }

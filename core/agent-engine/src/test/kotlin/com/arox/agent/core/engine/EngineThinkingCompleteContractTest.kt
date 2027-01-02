@@ -72,7 +72,11 @@ class EngineThinkingCompleteContractTest {
             ),
             toolRegistry = registry,
             toolExecutor = FakeToolExecutor(),
-            config = AgentConfig(mode = AgentMode.BUILD, thinkingLevel = ThinkingLevel.STANDARD, maxIterations = 3)
+            config = AgentConfig(mode = AgentMode.BUILD, thinkingLevel = ThinkingLevel.STANDARD, maxIterations = 3),
+            // 瞬时失败（503）在默认韧性下现在会退避重跑而不是报错（断流续写 /
+            // 零输出重跑见 EngineStreamContractTest）；这里关掉韧性，锁「终态失败」
+            // 路径的思考段收口契约。
+            resilience = EngineResilienceGuard(EngineResiliencePolicy.DISABLED)
         )
 
         val events = engine.execute(UserInput.text("查崩溃")).toList()

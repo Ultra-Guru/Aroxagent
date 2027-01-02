@@ -1014,11 +1014,18 @@ class ApexAgentEngine(
                 if (reasoningBuilder.isNotEmpty()) {
                     emit(AgentEvent.ThinkingComplete(reasoningBuilder.toString()))
                 }
-                val hasPartialOutput = contentBuilder.isNotEmpty() ||
-                    reasoningBuilder.isNotEmpty() || toolCallsAccumulator.isNotEmpty()
+                // 「本轮已有产物」的口径 = 正文或工具调用分片；**纯思考片段不算**。
+                val hasPartialContent = contentBuilder.isNotEmpty()
                 when (val retryDecision = resilience.onLlmFailure(e)) {
                     is EngineResilienceGuard.LlmRetryDecision.Retry -> {
-                        if (hasPartialOutput) throw e
+                        // 工具调用分片流到一半断掉：分片尚未执行（执行在轮尾），但 UI 已收到
+                        // 参数增量、无法安全续写——保持旧语义（外层报错 + 手动重试）。
+                        if (toolCallsAccumulator.isNotEmpty()) throw e
+                        // 纯思考 / 零输出：本轮没有任何用户可见产物，直接重跑。旧实现把思考片段也
+                        // 算「有输出」→ 推理模型从第一帧起就落入该分支，弱网断流时 10 级重试阶梯
+                        // 形同虚设、任务直接报废。
+                        // 有正文：断流续写（resumeAfterStreamDrop），半截回答不丢。
+                        if (hasPartialContent) resumeAfterStreamDrop(contentBuilder.toString(), emit)
                         AppLogger.instance.warn(
                             LogCategory.LLM, "ApexAgentEngine",
                             "LLM 瞬时失败（${e::class.simpleName}），退避 ${retryDecision.delayMs}ms " +
